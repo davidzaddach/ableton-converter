@@ -28,6 +28,7 @@ future GUI or service.
        - build RuleContext
        - assess/apply rules in order
        - validate invariants
+       - verify semantic content (tempo, clips, notes, automation, ...)
        - verify source hash unchanged
        - serialize + compress deterministically
        - write atomically (never the source, no overwrite by default)
@@ -51,6 +52,7 @@ right .als -> build_records -> path-indexed elements
 | `als_writer.py` | Deterministic XML/gzip serialization and atomic writes. |
 | `inspector.py` | Read-only project summary: tracks, clips, devices, references, ids. |
 | `comparator.py` | Structural path comparison with volatile/schema separation. |
+| `content.py` | Semantic preservation check for tempo, clips, notes, automation, arrangement, samples and warp state. |
 | `analyzer.py` | Conversion risk analysis and rule assessments. |
 | `converter.py` | Orchestration, safety policy, target profile resolution. |
 | `validator.py` | Post-conversion invariants and reference checks. |
@@ -88,6 +90,28 @@ element identities, parent relationships and structural paths.
 non-default `MacroMappingMode` or active step-sequencer data). `best-effort`
 proceeds and preserves the unsupported data while reporting it. `lossy`
 removes it and requires an explicit `--allow-lossy` opt-in at the CLI.
+
+## Content verification
+
+A structural match is necessary but not sufficient: a rule could remove or
+alter musical data while still producing the expected element counts. The
+`content` module extracts a semantic snapshot before and after conversion:
+
+- tempo and time-signature state,
+- track order, names, ids and group assignment,
+- scenes and scene tempo flags,
+- session clips keyed by track and scene,
+- arrangement clips and take lanes,
+- MIDI notes with key, time, duration, velocity, off-velocity and note id,
+- clip loop/start/end state and clip-local time signatures,
+- automation envelopes and their events,
+- sample references and warp state.
+
+Values that conversion may legitimately change (`TakeId`, `MidiClipType`,
+default `MacroMappingMode`, step-sequencer data, view state, generated ids) are
+excluded. Any difference in the snapshot adds a failing
+`content_preservation` validation check and blocks writing. The `verify`
+command exposes the same check for any source/converted pair.
 
 ## Determinism and safety
 

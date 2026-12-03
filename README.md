@@ -5,10 +5,12 @@ Beta projects (`.als`) into files targeting Ableton Live 12. It preserves
 unknown XML elements, ordering, identifiers and references by default, and it
 refuses to make silent data-loss decisions.
 
-> **Status: unverified.** The conversion rules are derived from two real
-> fixture pairs, but the converted projects have **not yet been opened in
-> Ableton Live 12**. LiveBridge cannot prove Ableton compatibility. Only a
-> manual open/save/compare cycle in the target Live version can do that.
+> **Status: partially verified.** The converted empty project was opened,
+> saved and reopened manually in Ableton Live 12; the re-save showed no
+> non-volatile structural differences. The MIDI project is structurally and
+> semantically verified but has **not yet been opened in Live 12**. LiveBridge
+> cannot prove Ableton compatibility. Only a manual open/save/compare cycle in
+> the target Live version can do that.
 
 ## Safety guarantees
 
@@ -52,8 +54,15 @@ uv run livebridge compare fixtures/live12/01-empty.als fixtures/live13/01-empty.
 Analyze conversion risks:
 
 ```bash
-uv run livebridge analyze fixtures/live13/01-empty.als \
-  --target-template fixtures/live12/01-empty.als
+uv run livebridge analyze fixtures/live13/02-midi.als \
+  --target-template fixtures/live12/02-midi.als
+```
+
+Verify that musical content survived a conversion:
+
+```bash
+uv run livebridge verify fixtures/live13/02-midi.als \
+  fixtures/live13/02-midi_Live12.als
 ```
 
 Dry-run a conversion:
@@ -103,6 +112,7 @@ produce a warning; it will not invent values.
 livebridge inspect FILE [--json] [--output PATH]
 livebridge compare LEFT RIGHT [--json] [--output PATH] [--xml-diff PATH]
 livebridge analyze FILE [--target-template FILE] [--json] [--output PATH]
+livebridge verify SOURCE CONVERTED [--json] [--output PATH]
 livebridge rules [--json]
 livebridge convert FILE [-o PATH] [--mode MODE] [--allow-lossy]
                        [--target-template FILE] [--dry-run] [--overwrite]
@@ -125,20 +135,33 @@ Ableton Live 13.0b28 (`MinorVersion=13.0_13014`, `SchemaChangeCount=1`).
 
 With the corresponding target template, both fixture conversions currently
 produce **zero non-volatile structural differences** against the target file.
-That is a structural result, not a compatibility proof. Third-party plugins,
-Max for Live devices, audio files, ARA data, active step-sequencer data and
-other projects with different device layouts remain unverified.
+Semantic verification also confirms identical tempo, tracks, scenes, MIDI
+clips/notes, velocities, automation, arrangement, sample references and warp
+state. That is a data-preservation result, not a compatibility proof.
+
+No audio fixture is currently available, so audio clips, warp markers and real
+sample references remain **unverified**. The same applies to arrangement
+clips, take lanes and locators, which the current MIDI fixture does not
+contain. Third-party plugins, Max for Live devices, ARA data and active
+step-sequencer data also remain unverified.
 
 See [docs/format-analysis.md](docs/format-analysis.md) and
 [docs/compatibility-matrix.md](docs/compatibility-matrix.md) for details.
 
-## Manual verification (required)
+## Manual verification
 
-1. Open the converted file in Ableton Live 12.
+The converted empty project was verified manually in Ableton Live 12: it
+opened, saved and reopened without errors. A structural comparison of the
+Live 12 re-save against the converted file shows zero non-volatile differences.
+
+The MIDI project still requires the same manual cycle:
+
+1. Open `fixtures/live13/02-midi_Live12.als` in Ableton Live 12.
 2. Confirm it loads without repair/upgrade prompts.
-3. Check tracks, clips, notes, devices, automation, tempo and sample paths.
+3. Check the clip, four notes (C4/E4/G4/C5), velocities, tempo 120, 4/4,
+   devices and automation.
 4. Save a copy under a new name and compare it with the original project.
-5. Record the result. Until then the conversion is unverified.
+5. Record the result. Until then the MIDI conversion is unverified.
 
 ## Tests
 
@@ -157,6 +180,7 @@ src/livebridge/
   als_writer.py        deterministic, atomic writer
   inspector.py         read-only project summary
   comparator.py        structural, path-based comparison
+  content.py           semantic preservation check
   analyzer.py          feature and risk analysis
   converter.py         orchestration and safety policy
   validator.py         post-conversion invariants

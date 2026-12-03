@@ -65,6 +65,28 @@ deliberately noisy. The comparator separates likely volatile differences
 | View state | `SequencerNavigator/ClientSize` exists in both versions but with different `X`/`Y` values. |
 | Resource paths | Device preset references point into the Live 13 Beta application bundle in the source and into the Live 12 bundle in the target. |
 
+## MIDI content in `02-midi`
+
+The source and target fixtures contain the same musical content:
+
+| Field | Value |
+| --- | --- |
+| Tempo | `120` BPM (`MainTrack/DeviceChain/Mixer/Tempo/Manual`) |
+| Time signature | `4/4` (`RemoteableTimeSignature` in the clip, global id `201`) |
+| Session clip | Track `MidiTrack` Id `12`, scene `0` |
+| Clip range | `CurrentStart=0`, `CurrentEnd=4`, loop `0..4`, loop on |
+| Notes | 4 notes, duration `0.75` each |
+| Note pitches | `60`, `64`, `67`, `72` (C4, E4, G4, C5) |
+| Note times | `0`, `1`, `2`, `3` |
+| Note velocities | `100`, `90`, `110`, `100` |
+| Off-velocities | `0` for all notes |
+| Note ids | `1`..`4` |
+| Automation | 2 envelopes: tempo target id `8` (120), time-signature target id `10` (201) |
+
+Both fixtures have no arrangement clips, no take lanes, no locators, no audio
+clips, no sample references and no warp markers. These areas cannot be
+validated with the current fixtures.
+
 ## Conversion result with a matching target template
 
 Using the corresponding Live 12 fixture as `--target-template`:
@@ -74,9 +96,17 @@ Using the corresponding Live 12 fixture as `--target-template`:
 | `01-empty` | 0 | 0 | 0 | 0 |
 | `02-midi` | 0 | 0 | 0 | 0 |
 
-The remaining differences are classified as volatile: generated ids,
-`NextPointeeId`, `ClientSize` geometry, and `PreferredContentViewMode`. They do
-not change project content.
+Semantic content verification (tempo, tracks, scenes, MIDI clips and notes,
+velocities, automation, arrangement, sample references, warp state) also
+reports zero differences for both pairs.
+
+The remaining structural differences are classified as volatile: generated
+`NamedRemoteableKeyMidi` ids, `NextPointeeId`, `ClientSize` geometry, and
+`PreferredContentViewMode`. They do not change project content.
+
+A manual Live 12 re-save of the converted empty project showed zero
+non-volatile differences against the converted file; only 83
+`NamedRemoteableKeyMidi` ids and `ClientSize` geometry changed.
 
 Without a template, the missing `MidiControllerRange` /
 `MidiCCOnOffThresholds` nodes cannot be reconstructed. LiveBridge reports this
@@ -105,8 +135,11 @@ as a warning; it does not invent parameter ranges.
 
 ## Caveats
 
-- A structural match is not proof that Live 12 will open or preserve the file.
-- Third-party plugins, Max for Live devices, audio files, ARA data and active
+- A structural or semantic match is not proof that Live 12 will open or
+  preserve the file.
+- Third-party plugins, Max for Live devices, ARA data and active
   step-sequencer data are not covered by the current fixtures.
+- Audio clips, sample references, warp markers, arrangement clips, take lanes
+  and locators are not covered by the current fixtures.
 - The target template must contain the same device/parameter layout for
   `LB016` to restore ranges.

@@ -1,8 +1,8 @@
 # Compatibility matrix
 
 This matrix describes what LiveBridge currently *does* and how strongly it is
-evidenced. It does not assert Ableton compatibility. No converted project has
-been opened in Live 12 yet.
+evidenced. It does not assert Ableton compatibility. The converted empty
+project has been opened and re-saved in Live 12; the MIDI project has not.
 
 Legend: **SAFE** = structural change backed by fixture evidence; **WARNING** =
 behaviour depends on undocumented fields or a template; **LOSSY** = data can
@@ -51,12 +51,15 @@ be removed only with explicit opt-in.
 
 | Feature | Status |
 | --- | --- |
-| MIDI notes and clips | Preserved; `02-midi` structurally matches target |
-| Automation envelopes | Preserved |
-| Tempo / time signature | Preserved |
-| Track names, colors, grouping | Preserved |
-| Audio clips | Preserved; no audio fixture tested |
-| Sample references | Preserved; no sample fixture tested |
+| MIDI notes, velocities and durations | Verified for `02-midi`: 4 notes, pitches 60/64/67/72, velocities 100/90/110/100 |
+| MIDI clip position and loop | Verified for `02-midi`: scene 0, `0..4`, loop on |
+| Automation envelopes | Verified for `02-midi`: 2 envelopes (tempo, time signature) |
+| Tempo / time signature | Verified for both pairs: 120 BPM, 4/4 |
+| Track names, colors, grouping | Verified for both pairs |
+| Arrangement clips / take lanes / locators | Not present in current fixtures; unverified |
+| Audio clips | No audio fixture; unverified |
+| Sample references | No sample fixture; unverified |
+| Warp markers / warp modes | No audio fixture; unverified |
 | Unknown XML elements | Preserved unless a documented rule changes them |
 | Element order and ids | Preserved except documented id/view-state changes |
 
@@ -64,13 +67,19 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass (`uv run pytest -q`) |
+| Unit tests | Pass: 53 passed (`uv run pytest -q`) |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |
+| Content verification tests | Pass |
 | Fixture integration tests | Pass with real fixtures present |
 | Structural match for `01-empty` | Pass (zero non-volatile differences with template) |
 | Structural match for `02-midi` | Pass (zero non-volatile differences with template) |
-| **Open in Live 12** | **Not yet performed** |
-| **Save/reload in Live 12** | **Not yet performed** |
-| **Audio/plugin/ARA projects** | **Not yet tested** |
+| Content match for `01-empty` and `02-midi` | Pass (zero semantic differences) |
+| Open `01-empty` in Live 12 | Passed manually (user report) |
+| Save/reload `01-empty` in Live 12 | Passed manually; re-save has zero non-volatile differences |
+| Open `02-midi` in Live 12 | **Not yet performed** |
+| Save/reload `02-midi` in Live 12 | **Not yet performed** |
+| **Audio/sample/warp projects** | **No fixture available** |
+| **Arrangement/take-lane projects** | **No fixture available** |
+| **Plugin/ARA projects** | **Not yet tested** |

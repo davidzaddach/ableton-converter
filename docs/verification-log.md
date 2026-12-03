@@ -35,20 +35,72 @@ Results:
 
 The output file is generated locally and is not committed.
 
-## Pending — manual verification
+## 2026-12-03 — manual verification of `01-empty`
 
-The converted empty project has **not** been opened in Ableton Live 12 yet.
-Required steps:
+The user reported that `fixtures/live13/01-empty_Live12.als` opened, saved and
+reopened in Ableton Live 12 without errors.
 
-1. Open `fixtures/live13/01-empty_Live12.als` in Live 12.
-2. Confirm there is no repair/upgrade prompt.
-3. Check tracks, devices, tempo, scenes and automation.
-4. Save a copy and compare it with the converted file.
-5. Record the result here, including Live build and any warnings.
+The saved copy
+`fixtures/live13/01-empty_Live12neu Project/01-empty_Live12neu.als` was compared
+with the converted file:
+
+- added elements: 0
+- removed elements: 0
+- nesting changes: 0
+- non-volatile schema changes: 0
+- volatile attribute changes: 85 (83 `NamedRemoteableKeyMidi` ids and
+  `ClientSize` geometry)
+
+This is a positive manual result for one empty project. It is not a general
+compatibility proof.
 
 ## 2026-12-03 — automated check of `02-midi`
 
-The `02-midi` pair was converted to a temporary path outside the repository
-with `fixtures/live12/02-midi.als` as template. Structural comparison against
-the target fixture also reported zero added/removed/nesting/non-volatile
-schema differences. Manual Live 12 verification is still pending.
+Commands:
+
+```bash
+uv run pytest -q
+uv run livebridge convert fixtures/live13/02-midi.als \
+  --target-template fixtures/live12/02-midi.als \
+  --report reports/02-midi-conversion
+uv run livebridge verify fixtures/live13/02-midi.als \
+  fixtures/live13/02-midi_Live12.als
+uv run livebridge compare fixtures/live12/02-midi.als \
+  fixtures/live13/02-midi_Live12.als --json
+```
+
+Results:
+
+- Test suite: 53 passed.
+- Source SHA-256 unchanged:
+  `87c95e3ded39eb4cefc0006feed32a25ad8d06c19ab6ad44d63399f3e55a3930`
+- Output SHA-256 (compressed):
+  `d1686c092c947411ae21899f388f6ea154896f94f1fdc59912ace9863a522ebb`
+- Content verification: PASS, zero differences.
+  - 3 tracks, 8 scenes, 1 MIDI clip, 4 MIDI notes
+  - pitches 60/64/67/72, velocities 100/90/110/100, durations 0.75
+  - tempo 120, time signature 4/4
+  - 2 automation envelopes
+  - 0 audio clips, 0 sample references, 0 warp markers
+- Structural comparison against the target fixture:
+  - added: 0
+  - removed: 0
+  - nesting changes: 0
+  - non-volatile schema changes: 0
+  - volatile attribute changes: 88
+- Validation: all checks passed, including `content_preservation`.
+
+## Pending — manual verification of `02-midi`
+
+1. Open `fixtures/live13/02-midi_Live12.als` in Live 12.
+2. Confirm there is no repair/upgrade prompt.
+3. Check the clip, notes, velocities, tempo 120, 4/4, devices and automation.
+4. Save a copy, reopen it and compare it with the converted file.
+5. Record the result here, including the Live build and any warnings.
+
+## Pending — audio fixture
+
+No audio fixture pair is available. See
+[milestone-2-compatibility-report.md](milestone-2-compatibility-report.md) for
+the exact files required. Audio clips, sample references, warp markers,
+arrangement clips, take lanes and locators remain unverified.
