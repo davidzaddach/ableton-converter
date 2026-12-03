@@ -2,9 +2,8 @@
 
 Date: 2026-12-03
 
-This report records automated evidence only. Manual Ableton verification is
-listed separately. A structural or semantic match is not a compatibility
-proof.
+This report records automated evidence and the manual Live 12 verification
+separately. A structural or semantic match is not a compatibility proof.
 
 ## Scope
 
@@ -14,7 +13,8 @@ Milestone 2 covers:
 - content verification for MIDI notes, velocities, clip positions, tempo,
   automation, arrangement, sample references and warp markers,
 - regression tests for all existing rules and safety invariants,
-- preparation of the converted MIDI file for manual Live 12 verification.
+- preparation of the converted MIDI file for manual Live 12 verification,
+- manual Live 12 verification of the MIDI project.
 
 No GUI work was performed.
 
@@ -211,20 +211,51 @@ Command:
 uv run pytest -q
 ```
 
-Result: **53 passed**.
+Result: **60 passed** (the suite grew after the initial Milestone 2 run).
 
 The suite covers secure reading, writer safety, structural comparison,
 conversion rules, content verification, CLI behaviour and real-fixture
 integration tests. Fixture tests skip cleanly when private fixtures are absent.
 
-## Manual verification required next
+## Manual Live 12 verification of the MIDI project
 
-1. Open `fixtures/live13/02-midi_Live12.als` in Ableton Live 12.
-2. Confirm there is no repair or upgrade prompt.
-3. Check the clip, the four notes, velocities, tempo 120, 4/4, Drift/Reverb/
-   Delay devices and the two automation envelopes.
-4. Save a copy under a new name, reopen it and compare it with the converted
-   file.
-5. Record the result in `docs/verification-log.md`.
+The user opened `fixtures/live13/02-midi_Live12.als` in Ableton Live 12 and
+reported:
 
-Until then the MIDI conversion remains unverified in Live 12.
+| Check | Result |
+| --- | --- |
+| Project opens without an error message | PASS |
+| All MIDI notes are present | PASS |
+| Instrument and MIDI playback work | PASS |
+| Automation is present | **NOT VERIFIED** (not checked) |
+| Project can be saved | PASS |
+| Saved project can be reopened | PASS |
+
+The saved copy
+`fixtures/live13/02-midi_Live12neu Project/02-midi_Live12neu.als`
+(SHA-256 `243a8c08...`) has the same element count as the converted file
+(3918). Comparison against the converted file:
+
+| Metric | Result |
+| --- | ---: |
+| Added elements | 0 |
+| Removed elements | 0 |
+| Nesting changes | 0 |
+| Attribute changes | 115 |
+| Classified volatile | 111 |
+| Unclassified | 4 |
+| Semantic content vs source | PASS |
+
+The four unclassified attributes are `TakeId`, `PatternLength`, `Selection`
+and `Pattern`. Live 12 rewrites `PatternLength` `8 → 7` and `Pattern`
+`14 → 7.82352924`; this may be a real representational limit and is documented
+in [volatile-attribute-audit.md](volatile-attribute-audit.md).
+
+## Remaining manual check
+
+1. Open `fixtures/live13/02-midi_Live12.als` in Live 12.
+2. Unfold the tempo and time-signature automation lanes.
+3. Confirm both envelopes and their breakpoints.
+4. Record the result in `docs/verification-log.md`.
+
+The MIDI project is otherwise manually verified.

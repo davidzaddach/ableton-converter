@@ -112,6 +112,25 @@ Without a template, the missing `MidiControllerRange` /
 `MidiCCOnOffThresholds` nodes cannot be reconstructed. LiveBridge reports this
 as a warning; it does not invent parameter ranges.
 
+## Device, routing and volatility evidence
+
+The content verifier now compares a canonical SHA-256 hash of every device
+subtree and the routing/mixer state of every track. For `02-midi` all three
+native devices (Drift, Reverb, Delay) and all routing entries are identical
+after conversion.
+
+A Live 12 re-save of the converted MIDI project changes 115 attributes. 111 are
+classified as generated/view state; four remain unclassified:
+
+- `TakeId` `-1 → 0`,
+- `PatternLength` `8 → 7`,
+- `Pattern` `14 → 7.82352924`,
+- `Selection` `false → true`.
+
+`Pattern` and `PatternLength` are note-generator values. Their rewrite may be
+a real Live 12 representational limit and is not treated as harmless. See
+[volatile-attribute-audit.md](volatile-attribute-audit.md).
+
 ## Rule mapping
 
 | Rule | Evidence | Effect |

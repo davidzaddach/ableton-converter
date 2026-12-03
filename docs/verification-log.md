@@ -90,13 +90,50 @@ Results:
   - volatile attribute changes: 88
 - Validation: all checks passed, including `content_preservation`.
 
-## Pending — manual verification of `02-midi`
+## 2026-12-03 — manual verification of `02-midi`
+
+The user opened `fixtures/live13/02-midi_Live12.als` in Ableton Live 12 and
+reported:
+
+| Check | Result |
+| --- | --- |
+| Project opens without an error message | PASS |
+| All MIDI notes are present | PASS |
+| Instrument and MIDI playback work | PASS |
+| Automation is present | **NOT VERIFIED** (not checked) |
+| Project can be saved | PASS |
+| Saved project can be reopened | PASS |
+
+Automation was verified automatically (2 envelopes: tempo target 8, time
+signature target 10), but not visually confirmed in Live 12. The automation
+lanes may be collapsed in the clip view. This remains an open manual check.
+
+The Live 12 re-save
+`fixtures/live13/02-midi_Live12neu Project/02-midi_Live12neu.als`
+(SHA-256 `243a8c08...`) was compared with the converted file:
+
+- added elements: 0
+- removed elements: 0
+- nesting changes: 0
+- attribute changes: 115
+- classified volatile: 111
+- unclassified: 4 (`TakeId`, `PatternLength`, `Selection`, `Pattern`)
+- semantic content check against the source: PASS, zero differences
+- element count identical: 3918 / 3918
+
+The four unclassified changes are reviewed in
+[volatile-attribute-audit.md](volatile-attribute-audit.md). In particular,
+Live 12 rewrites `PatternLength` `8 → 7` and `Pattern` `14 → 7.82352924` on
+save. This may indicate that some Live 13 note-generator values are not fully
+representable in Live 12 and needs separate investigation before those
+attributes can be called volatile.
+
+## Pending — automation check for `02-midi`
 
 1. Open `fixtures/live13/02-midi_Live12.als` in Live 12.
-2. Confirm there is no repair/upgrade prompt.
-3. Check the clip, notes, velocities, tempo 120, 4/4, devices and automation.
-4. Save a copy, reopen it and compare it with the converted file.
-5. Record the result here, including the Live build and any warnings.
+2. Unfold the tempo and time-signature automation lanes.
+3. Confirm both envelopes and their breakpoints.
+4. Record the result here.
 
 ## Pending — audio fixture
 

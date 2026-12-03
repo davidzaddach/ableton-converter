@@ -5,12 +5,13 @@ Beta projects (`.als`) into files targeting Ableton Live 12. It preserves
 unknown XML elements, ordering, identifiers and references by default, and it
 refuses to make silent data-loss decisions.
 
-> **Status: partially verified.** The converted empty project was opened,
-> saved and reopened manually in Ableton Live 12; the re-save showed no
-> non-volatile structural differences. The MIDI project is structurally and
-> semantically verified but has **not yet been opened in Live 12**. LiveBridge
-> cannot prove Ableton compatibility. Only a manual open/save/compare cycle in
-> the target Live version can do that.
+> **Status: partially verified.** The converted empty and MIDI projects were
+> opened, saved and reopened manually in Ableton Live 12. MIDI notes, the
+> instrument and playback worked; automation is present in the file but was
+> not checked visually. LiveBridge cannot prove Ableton compatibility. Only a
+> manual open/save/compare cycle in the target Live version can do that.
+> Audio, warp markers, external plugins and arrangement features are not yet
+> covered by fixtures.
 
 ## Safety guarantees
 
@@ -65,6 +66,14 @@ uv run livebridge verify fixtures/live13/02-midi.als \
   fixtures/live13/02-midi_Live12.als
 ```
 
+Review which attributes a pure Live 12 open/save rewrites:
+
+```bash
+uv run livebridge audit-volatile \
+  fixtures/live13/02-midi_Live12.als \
+  "fixtures/live13/02-midi_Live12neu Project/02-midi_Live12neu.als"
+```
+
 Dry-run a conversion:
 
 ```bash
@@ -113,6 +122,7 @@ livebridge inspect FILE [--json] [--output PATH]
 livebridge compare LEFT RIGHT [--json] [--output PATH] [--xml-diff PATH]
 livebridge analyze FILE [--target-template FILE] [--json] [--output PATH]
 livebridge verify SOURCE CONVERTED [--json] [--output PATH]
+livebridge audit-volatile LEFT RIGHT [--json] [--output PATH]
 livebridge rules [--json]
 livebridge convert FILE [-o PATH] [--mode MODE] [--allow-lossy]
                        [--target-template FILE] [--dry-run] [--overwrite]
@@ -181,6 +191,7 @@ src/livebridge/
   inspector.py         read-only project summary
   comparator.py        structural, path-based comparison
   content.py           semantic preservation check
+  volatility.py        open/save volatile attribute audit
   analyzer.py          feature and risk analysis
   converter.py         orchestration and safety policy
   validator.py         post-conversion invariants

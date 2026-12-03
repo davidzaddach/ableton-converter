@@ -52,7 +52,8 @@ right .als -> build_records -> path-indexed elements
 | `als_writer.py` | Deterministic XML/gzip serialization and atomic writes. |
 | `inspector.py` | Read-only project summary: tracks, clips, devices, references, ids. |
 | `comparator.py` | Structural path comparison with volatile/schema separation. |
-| `content.py` | Semantic preservation check for tempo, clips, notes, automation, arrangement, samples and warp state. |
+| `content.py` | Semantic preservation check for tempo, clips, notes, automation, arrangement, samples, warp state, device state and routing. |
+| `volatility.py` | Audits which attribute changes a pure Live 12 open/save rewrites. |
 | `analyzer.py` | Conversion risk analysis and rule assessments. |
 | `converter.py` | Orchestration, safety policy, target profile resolution. |
 | `validator.py` | Post-conversion invariants and reference checks. |

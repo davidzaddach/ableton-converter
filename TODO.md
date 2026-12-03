@@ -23,13 +23,28 @@
 - [x] Convert the MIDI fixture and verify zero structural and semantic
       differences.
 - [x] Add content-preservation regression tests.
-- [ ] **Manual verification:** open `02-midi_Live12.als` in Live 12, save a
-      copy, compare, and record the result.
+- [x] **Manual verification of the MIDI project:** opens, all notes present,
+      instrument and playback work, saves and reopens in Live 12.
+- [ ] Visual check of the `02-midi` automation lanes in Live 12.
+
+## Milestone 3 — audio, native devices and external plugins
+
+- [x] Add device-state and routing preservation checks.
+- [x] Add `audit-volatile` command and regression tests.
+- [x] Audit attributes classified as volatile for `01-empty` and `02-midi`.
+- [x] Document the Milestone 3 plan and required fixtures.
+- [x] Add a per-project compatibility report template.
+- [ ] Obtain the audio/warp fixture pair (`03-audio`).
+- [ ] Obtain the native-device/automation fixture pair.
+- [ ] Obtain the external-plugin/Max for Live fixture pair.
+- [ ] Obtain the arrangement/take-lane fixture pair.
+- [ ] Analyze each pair and derive rules only from proven differences.
+- [ ] Investigate `Pattern` / `PatternLength` after Live 12 re-save.
+- [ ] Convert and verify each project; write one report per project.
+- [ ] Manually open, save and reopen each converted project in Live 12.
 
 ## Next steps after manual verification
 
-- [ ] Obtain a real Live 13/Live 12 audio fixture pair (see
-      `docs/milestone-2-compatibility-report.md`).
 - [ ] Test a project with audio clips, sample references and warp markers.
 - [ ] Test a project with arrangement clips, take lanes, comping and locators.
 - [ ] Test a project with third-party plugins and Max for Live devices.
@@ -46,7 +61,8 @@
   template.
 - Plugin and Max for Live compatibility cannot be verified structurally.
 - No audio, sample-reference, warp-marker or arrangement fixture exists yet.
-- Only the converted empty project has been manually verified in Live 12.
-- The converted MIDI project is structurally and semantically verified but
-  still requires manual Live 12 verification.
+- The empty and MIDI projects have been manually opened and re-saved in
+  Live 12; the MIDI automation lanes were not checked visually.
+- The MIDI re-save rewrites `Pattern` and `PatternLength`; the functional
+  impact is unknown.
 - `best-effort` and `lossy` modes are implemented but unverified in Live.
