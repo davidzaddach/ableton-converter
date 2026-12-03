@@ -40,6 +40,43 @@ def _validation_lines(result: ConversionResult) -> list[str]:
     return lines
 
 
+def _content_lines(result: ConversionResult) -> list[str]:
+    content = result.content
+    source = content.source
+    converted = content.converted
+    lines = [
+        f"Result: **{'PASS' if content.ok else 'FAIL'}**",
+        "",
+        "| Metric | Source | Converted |",
+        "| --- | ---: | ---: |",
+        f"| Tracks | {len(source.tracks)} | {len(converted.tracks)} |",
+        f"| Scenes | {len(source.scenes)} | {len(converted.scenes)} |",
+        f"| MIDI clips | {source.midi_clip_count} | {converted.midi_clip_count} |",
+        f"| MIDI notes | {source.midi_note_count} | {converted.midi_note_count} |",
+        f"| Audio clips | {source.audio_clip_count} | {converted.audio_clip_count} |",
+        f"| Warp markers | {source.warp_marker_count} | {converted.warp_marker_count} |",
+        f"| Arrangement clips | {len(source.arrangement_clips)} | "
+        f"{len(converted.arrangement_clips)} |",
+        f"| Locators | {len(source.locators)} | {len(converted.locators)} |",
+        f"| Automation envelopes | {len(source.automation)} | "
+        f"{len(converted.automation)} |",
+        f"| Sample references | {len(source.sample_references)} | "
+        f"{len(converted.sample_references)} |",
+        "",
+        f"- Tempo: `{source.tempo}` -> `{converted.tempo}`",
+        f"- Time signature id: `{source.time_signature}` -> "
+        f"`{converted.time_signature}`",
+    ]
+    if content.differences:
+        lines += ["", "Differences:", ""]
+        for difference in content.differences:
+            lines.append(
+                f"- **{difference.category}** `{difference.key}`: "
+                f"{difference.message}"
+            )
+    return lines
+
+
 def _residual_lines(result: ConversionResult) -> list[str]:
     if result.residual is None:
         return [
@@ -106,6 +143,9 @@ def format_conversion_markdown(result: ConversionResult) -> str:
     if result.validation.warnings:
         lines += ["", "### Validation warnings", ""]
         lines += [f"- {warning}" for warning in result.validation.warnings]
+
+    lines += ["", "## Content preservation", ""]
+    lines += _content_lines(result)
 
     if result.warnings:
         lines += ["", "### Converter warnings", ""]

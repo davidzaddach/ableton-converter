@@ -23,10 +23,11 @@ from .als_reader import AlsDocument, read_als, sha256_file
 from .als_writer import default_output_path, serialize_als_xml, write_als
 from .analyzer import AnalysisResult, analyze_document
 from .comparator import ComparisonReport, compare_trees
+from .content import ContentVerification, verify_content
 from .rules.base import RuleContext, RuleOutcome, TargetProfile
 from .rules.live13_to_live12 import DEFAULT_TARGET_PROFILE
 from .rules.registry import get_rule_set
-from .validator import ValidationResult, validate_conversion
+from .validator import ValidationCheck, ValidationResult, validate_conversion
 
 VALID_MODES = ("strict", "best-effort", "lossy")
 
@@ -80,6 +81,7 @@ class ConversionResult:
     analysis: AnalysisResult
     outcomes: list[RuleOutcome]
     validation: ValidationResult
+    content: ContentVerification
     residual: ComparisonReport | None = None
     warnings: list[str] = field(default_factory=list)
 
@@ -111,6 +113,7 @@ class ConversionResult:
                 for outcome in self.outcomes
             ],
             "validation": self.validation.as_dict(),
+            "content": self.content.as_dict(),
             "residual": self.residual.as_dict() if self.residual else None,
             "warnings": self.warnings,
         }
@@ -258,6 +261,22 @@ def convert_document(
     validation = validate_conversion(
         document.tree, converted_tree, outcomes, profile, mode=options.mode
     )
+    content = verify_content(document.tree, converted_tree)
+    validation.checks.append(
+        ValidationCheck(
+            "content_preservation",
+            content.ok,
+            "Tempo, tracks, clips, notes, automation, arrangement, samples and "
+            "warp state are unchanged."
+            if content.ok
+            else f"{len(content.differences)} semantic content difference(s) "
+            "detected; first: "
+            + "; ".join(
+                f"{difference.key}: {difference.message}"
+                for difference in content.differences[:3]
+            ),
+        )
+    )
 
     source_sha_after = sha256_file(document.path)
     if source_sha_after != source_sha_before:
@@ -303,6 +322,7 @@ def convert_document(
         analysis=analysis,
         outcomes=outcomes,
         validation=validation,
+        content=content,
         residual=residual,
         warnings=warnings,
     )

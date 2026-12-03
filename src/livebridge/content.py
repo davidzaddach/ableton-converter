@@ -1,0 +1,828 @@
+"""Semantic content verification for converted ALS projects.
+
+Structural comparison answers "does the XML look like the target?".  This
+module answers a different question: "did the musical and project content
+survive?"  It extracts tempo, time signatures, tracks, scenes, clips, MIDI
+notes, automation, arrangement data, sample references and warp state, then
+compares the source with the converted document.
+
+The snapshot deliberately ignores values that conversion is allowed to change
+(for example ``TakeId`` sentinels, ``MacroMappingMode`` defaults, view state and
+generated ids).  A content difference is a safety failure and blocks writing.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+from xml.etree.ElementTree import Element, ElementTree
+
+from .inspector import AUDIO_EXTENSIONS, TRACK_TAGS
+
+# Clips inside these containers are not project clips.  Freeze sequencer slots
+# are cache data, the GroovePool contains the built-in groove preview, and take
+# lanes are handled separately as arrangement content.
+NON_PROJECT_CONTAINERS = {"GroovePool", "FreezeSequencer"}
+
+# Clip children that are allowed to change during conversion and therefore must
+# not be part of the semantic snapshot.
+IGNORED_CLIP_CHILDREN = {
+    "TakeId",
+    "MidiClipType",
+    "StepSequencer",
+    "MxSequencerSlot",
+    "MacroMappingMode",
+}
+
+# Sub-trees whose exact structure is musical content.  Comparing a canonical
+# representation catches changes that a summary count would miss.
+MIDI_DETAIL_TAGS = (
+    "PerNoteEventStore",
+    "NoteProbabilityGroups",
+    "ProbabilityGroupIdGenerator",
+    "NoteIdGenerator",
+    "ScaleInformation",
+    "GrooveSettings",
+    "AutomationEnvelopes",
+)
+
+AUDIO_DETAIL_TAGS = (
+    "SampleRef",
+    "WarpMode",
+    "IsWarped",
+    "WarpMarkers",
+    "AutomationEnvelopes",
+)
+
+
+def _value(element: Element | None, name: str | None = None) -> str | None:
+    if element is None:
+        return None
+    if name is None:
+        return element.attrib.get("Value")
+    return _value(element.find(name))
+
+
+def _child_value(element: Element | None, path: str) -> str | None:
+    if element is None:
+        return None
+    return _value(element.find(path))
+
+
+def _parents(root: Element) -> dict[Element, Element]:
+    return {child: parent for parent in root.iter() for child in parent}
+
+
+def _ancestors(element: Element, parents: dict[Element, Element]) -> list[Element]:
+    chain: list[Element] = []
+    current = parents.get(element)
+    while current is not None:
+        chain.append(current)
+        current = parents.get(current)
+    return chain
+
+
+def _owner_track(
+    element: Element, parents: dict[Element, Element]
+) -> Element | None:
+    for ancestor in _ancestors(element, parents):
+        if ancestor.tag in TRACK_TAGS:
+            return ancestor
+    return None
+
+
+def _track_key(track: Element) -> str:
+    return f"{track.tag}:{track.attrib.get('Id', '?')}"
+
+
+def _track_name(track: Element) -> str:
+    name = track.find("Name")
+    if name is not None:
+        for key in ("EffectiveName", "UserName", "MemorizedFirstClipName"):
+            value = _child_value(name, key)
+            if value:
+                return value
+    return ""
+
+
+def _canonical(element: Element | None, path: str = "") -> dict[str, Any] | None:
+    """Return an order-preserving, whitespace-insensitive representation."""
+    if element is None:
+        return None
+    node: dict[str, Any] = {
+        "path": path,
+        "tag": element.tag,
+        "attributes": dict(element.attrib),
+    }
+    text = (element.text or "").strip()
+    if text:
+        node["text"] = text
+    children = [
+        _canonical(child, f"{path}/{child.tag}")
+        for child in element
+        if isinstance(child.tag, str)
+    ]
+    if children:
+        node["children"] = children
+    return node
+
+
+def _canonical_list(
+    parent: Element | None, tags: tuple[str, ...]
+) -> dict[str, Any]:
+    if parent is None:
+        return {}
+    return {
+        tag: _canonical(parent.find(tag), tag)
+        for tag in tags
+        if parent.find(tag) is not None
+    }
+
+
+def _clip_kind(clip: Element, parents: dict[Element, Element]) -> str:
+    ancestors = {ancestor.tag for ancestor in _ancestors(clip, parents)}
+    if "GroovePool" in ancestors:
+        return "groove_pool"
+    if "TakeLanes" in ancestors:
+        return "take_lane"
+    if "ArrangementClipsListWrapper" in ancestors:
+        return "arrangement"
+    return "session"
+
+
+def _session_slot_index(
+    clip: Element, parents: dict[Element, Element]
+) -> int | None:
+    current: Element | None = parents.get(clip)
+    while current is not None and current.tag not in TRACK_TAGS:
+        parent = parents.get(current)
+        if (
+            current.tag == "ClipSlot"
+            and parent is not None
+            and parent.tag == "ClipSlotList"
+        ):
+            return list(parent).index(current)
+        current = parent
+    return None
+
+
+def _lane_index(clip: Element, parents: dict[Element, Element]) -> int | None:
+    current: Element | None = parents.get(clip)
+    while current is not None and current.tag not in TRACK_TAGS:
+        if current.tag == "TakeLane":
+            parent = parents.get(current)
+            if parent is not None:
+                return list(parent).index(current)
+        current = parents.get(current)
+    return None
+
+
+def _midi_notes(clip: Element) -> list[dict[str, Any]]:
+    notes: list[dict[str, Any]] = []
+    for key_track in clip.iter("KeyTrack"):
+        key = _child_value(key_track, "MidiKey")
+        key_track_id = key_track.attrib.get("Id")
+        for note in key_track.iter("MidiNoteEvent"):
+            entry = {
+                "key": key,
+                "key_track_id": key_track_id,
+                "time": note.attrib.get("Time"),
+                "duration": note.attrib.get("Duration"),
+                "velocity": note.attrib.get("Velocity"),
+                "off_velocity": note.attrib.get("OffVelocity"),
+                "note_id": note.attrib.get("NoteId"),
+            }
+            # Preserve any additional per-note attributes Ableton may add.
+            for name, value in note.attrib.items():
+                if name not in {"Time", "Duration", "Velocity", "OffVelocity", "NoteId"}:
+                    entry[f"extra_{name}"] = value
+            notes.append(entry)
+    notes.sort(
+        key=lambda item: (
+            item.get("time") or "",
+            item.get("key") or "",
+            item.get("note_id") or "",
+        )
+    )
+    return notes
+
+
+def _sample_references(clip: Element) -> list[dict[str, Any]]:
+    references: list[dict[str, Any]] = []
+    for sample in clip.iter("SampleRef"):
+        for file_ref in sample.iter("FileRef"):
+            relative = _child_value(file_ref, "RelativePath")
+            absolute = _child_value(file_ref, "Path")
+            suffix = (relative or absolute or "").rsplit(".", 1)[-1].lower()
+            references.append(
+                {
+                    "relative_path": relative,
+                    "absolute_path": absolute,
+                    "relative_path_type": _child_value(file_ref, "RelativePathType"),
+                    "file_type": _child_value(file_ref, "Type"),
+                    "is_audio": f".{suffix}" in AUDIO_EXTENSIONS if suffix else False,
+                    "canonical": _canonical(sample, "SampleRef"),
+                }
+            )
+    references.sort(key=lambda item: (item["relative_path"] or "", item["absolute_path"] or ""))
+    return references
+
+
+def _warp_state(clip: Element) -> list[dict[str, Any]]:
+    state: list[dict[str, Any]] = []
+    for element in clip.iter():
+        if not isinstance(element.tag, str) or "Warp" not in element.tag:
+            continue
+        state.append(_canonical(element, element.tag))
+    return state
+
+
+def _clip_entry(clip: Element, parents: dict[Element, Element]) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "kind": _clip_kind(clip, parents),
+        "id": clip.attrib.get("Id"),
+        "name": _child_value(clip, "Name") or "",
+        "time": clip.attrib.get("Time"),
+        "current_start": _child_value(clip, "CurrentStart"),
+        "current_end": _child_value(clip, "CurrentEnd"),
+        "loop": _canonical(clip.find("Loop"), "Loop"),
+        "time_signature": _canonical(clip.find("TimeSignature"), "TimeSignature"),
+        "disabled": _child_value(clip, "Disabled"),
+        "color": _child_value(clip, "Color"),
+    }
+    if clip.tag == "MidiClip":
+        entry["notes"] = _midi_notes(clip)
+        entry["midi_details"] = _canonical_list(clip, MIDI_DETAIL_TAGS)
+        entry["automation"] = _canonical(
+            clip.find("AutomationEnvelopes"), "AutomationEnvelopes"
+        )
+    elif clip.tag == "AudioClip":
+        entry["sample_references"] = _sample_references(clip)
+        entry["warp_state"] = _warp_state(clip)
+        entry["audio_details"] = _canonical_list(clip, AUDIO_DETAIL_TAGS)
+        entry["automation"] = _canonical(
+            clip.find("AutomationEnvelopes"), "AutomationEnvelopes"
+        )
+    return entry
+
+
+def _session_clips(
+    root: Element, parents: dict[Element, Element]
+) -> dict[str, dict[str, Any]]:
+    clips: dict[str, dict[str, Any]] = {}
+    for clip in root.iter():
+        if clip.tag not in {"MidiClip", "AudioClip"}:
+            continue
+        if _clip_kind(clip, parents) != "session":
+            continue
+        ancestors = {ancestor.tag for ancestor in _ancestors(clip, parents)}
+        if ancestors & NON_PROJECT_CONTAINERS:
+            continue
+        slot = _session_slot_index(clip, parents)
+        if slot is None:
+            continue
+        track = _owner_track(clip, parents)
+        if track is None:
+            continue
+        key = f"{_track_key(track)}/scene[{slot}]"
+        clips[key] = _clip_entry(clip, parents)
+    return clips
+
+
+def _arrangement_clips(
+    root: Element, parents: dict[Element, Element]
+) -> list[dict[str, Any]]:
+    clips: list[dict[str, Any]] = []
+    for clip in root.iter():
+        if clip.tag not in {"MidiClip", "AudioClip"}:
+            continue
+        kind = _clip_kind(clip, parents)
+        if kind not in {"arrangement", "take_lane"}:
+            continue
+        track = _owner_track(clip, parents)
+        if track is None:
+            continue
+        entry = _clip_entry(clip, parents)
+        entry["track"] = _track_key(track)
+        entry["lane"] = _lane_index(clip, parents) if kind == "take_lane" else None
+        clips.append(entry)
+    clips.sort(
+        key=lambda item: (
+            item["track"],
+            item["kind"],
+            item["lane"] if item["lane"] is not None else -1,
+            item.get("time") or "",
+            item.get("name") or "",
+        )
+    )
+    return clips
+
+
+def _tracks(root: Element) -> list[dict[str, Any]]:
+    live_set = root.find("LiveSet")
+    tracks_parent = live_set.find("Tracks") if live_set is not None else None
+    tracks: list[dict[str, Any]] = []
+    if tracks_parent is None:
+        return tracks
+    for index, track in enumerate(list(tracks_parent)):
+        if not isinstance(track.tag, str):
+            continue
+        tracks.append(
+            {
+                "index": index,
+                "type": track.tag,
+                "id": track.attrib.get("Id"),
+                "name": _track_name(track),
+                "group_id": _child_value(track, "TrackGroupId"),
+                "color": _child_value(track, "Color"),
+            }
+        )
+    return tracks
+
+
+def _scenes(root: Element) -> list[dict[str, Any]]:
+    live_set = root.find("LiveSet")
+    scenes_parent = live_set.find("Scenes") if live_set is not None else None
+    scenes: list[dict[str, Any]] = []
+    if scenes_parent is None:
+        return scenes
+    for index, scene in enumerate(list(scenes_parent)):
+        if not isinstance(scene.tag, str):
+            continue
+        scenes.append(
+            {
+                "index": index,
+                "id": scene.attrib.get("Id"),
+                "name": _child_value(scene, "Name") or "",
+                "color": _child_value(scene, "Color"),
+                "tempo": _child_value(scene, "Tempo"),
+                "is_tempo_enabled": _child_value(scene, "IsTempoEnabled"),
+            }
+        )
+    return scenes
+
+
+def _locators(root: Element) -> list[dict[str, Any]]:
+    locators = []
+    for locator in root.iter("Locator"):
+        locators.append(
+            {
+                "id": locator.attrib.get("Id"),
+                "time": _child_value(locator, "Time"),
+                "name": _child_value(locator, "Name") or "",
+            }
+        )
+    locators.sort(key=lambda item: (item["time"] or "", item["id"] or ""))
+    return locators
+
+
+def _time_signatures(
+    root: Element, parents: dict[Element, Element]
+) -> list[dict[str, Any]]:
+    signatures = []
+    for signature in root.iter("RemoteableTimeSignature"):
+        # Clip-local signatures are captured by the clip entry instead.
+        if any(
+            ancestor.tag in {"MidiClip", "AudioClip"}
+            for ancestor in _ancestors(signature, parents)
+        ):
+            continue
+        signatures.append(
+            {
+                "id": signature.attrib.get("Id"),
+                "numerator": _child_value(signature, "Numerator"),
+                "denominator": _child_value(signature, "Denominator"),
+                "time": _child_value(signature, "Time"),
+            }
+        )
+    signatures.sort(key=lambda item: (item["time"] or "", item["id"] or ""))
+    return signatures
+
+
+def _automation(
+    root: Element, parents: dict[Element, Element]
+) -> dict[str, dict[str, Any]]:
+    envelopes: dict[str, dict[str, Any]] = {}
+    counters: dict[tuple[str, str], int] = {}
+    for envelope in root.iter("AutomationEnvelope"):
+        ancestors = {ancestor.tag for ancestor in _ancestors(envelope, parents)}
+        if "GroovePool" in ancestors:
+            continue
+        track = _owner_track(envelope, parents)
+        owner = _track_key(track) if track is not None else "global"
+        target = _child_value(envelope, "EnvelopeTarget/PointeeId") or ""
+        counter_key = (owner, target)
+        index = counters.get(counter_key, 0)
+        counters[counter_key] = index + 1
+        key = f"{owner}/target[{target}][{index}]"
+        events = envelope.find("Automation/Events")
+        envelopes[key] = {
+            "target": target,
+            "events": _canonical(events, "Events"),
+        }
+    return envelopes
+
+
+def _sample_reference_list(root: Element) -> list[dict[str, Any]]:
+    references: list[dict[str, Any]] = []
+    for sample in root.iter("SampleRef"):
+        for file_ref in sample.iter("FileRef"):
+            relative = _child_value(file_ref, "RelativePath")
+            absolute = _child_value(file_ref, "Path")
+            suffix = (relative or absolute or "").rsplit(".", 1)[-1].lower()
+            references.append(
+                {
+                    "relative_path": relative,
+                    "absolute_path": absolute,
+                    "relative_path_type": _child_value(file_ref, "RelativePathType"),
+                    "file_type": _child_value(file_ref, "Type"),
+                    "is_audio": f".{suffix}" in AUDIO_EXTENSIONS if suffix else False,
+                }
+            )
+    references.sort(key=lambda item: (item["relative_path"] or "", item["absolute_path"] or ""))
+    return references
+
+
+@dataclass
+class ContentSnapshot:
+    tempo: str | None = None
+    time_signature: str | None = None
+    tracks: list[dict[str, Any]] = field(default_factory=list)
+    scenes: list[dict[str, Any]] = field(default_factory=list)
+    time_signatures: list[dict[str, Any]] = field(default_factory=list)
+    session_clips: dict[str, dict[str, Any]] = field(default_factory=dict)
+    arrangement_clips: list[dict[str, Any]] = field(default_factory=list)
+    locators: list[dict[str, Any]] = field(default_factory=list)
+    automation: dict[str, dict[str, Any]] = field(default_factory=dict)
+    sample_references: list[dict[str, Any]] = field(default_factory=list)
+    midi_note_count: int = 0
+    midi_clip_count: int = 0
+    audio_clip_count: int = 0
+    warp_marker_count: int = 0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "tempo": self.tempo,
+            "time_signature": self.time_signature,
+            "tracks": self.tracks,
+            "scenes": self.scenes,
+            "time_signatures": self.time_signatures,
+            "session_clips": self.session_clips,
+            "arrangement_clips": self.arrangement_clips,
+            "locators": self.locators,
+            "automation": self.automation,
+            "sample_references": self.sample_references,
+            "midi_note_count": self.midi_note_count,
+            "midi_clip_count": self.midi_clip_count,
+            "audio_clip_count": self.audio_clip_count,
+            "warp_marker_count": self.warp_marker_count,
+        }
+
+
+def snapshot_document(document: ElementTree | Element) -> ContentSnapshot:
+    """Extract musical/project content from a parsed ALS document."""
+    root = document.getroot() if isinstance(document, ElementTree) else document
+    parents = _parents(root)
+    live_set = root.find("LiveSet")
+    mixer = live_set.find("MainTrack/DeviceChain/Mixer") if live_set is not None else None
+    tempo = _child_value(mixer, "Tempo/Manual")
+    time_signature = _child_value(mixer, "TimeSignature/Manual")
+
+    session = _session_clips(root, parents)
+    arrangement = _arrangement_clips(root, parents)
+    all_clips = list(session.values()) + arrangement
+
+    midi_clips = [clip for clip in all_clips if "notes" in clip]
+    audio_clips = [clip for clip in all_clips if "sample_references" in clip]
+    warp_count = sum(
+        len([entry for entry in clip.get("warp_state", []) if entry.get("tag") == "WarpMarker"])
+        for clip in audio_clips
+    )
+
+    return ContentSnapshot(
+        tempo=tempo,
+        time_signature=time_signature,
+        tracks=_tracks(root),
+        scenes=_scenes(root),
+        time_signatures=_time_signatures(root, parents),
+        session_clips=session,
+        arrangement_clips=arrangement,
+        locators=_locators(root),
+        automation=_automation(root, parents),
+        sample_references=_sample_reference_list(root),
+        midi_note_count=sum(len(clip.get("notes", [])) for clip in midi_clips),
+        midi_clip_count=len(midi_clips),
+        audio_clip_count=len(audio_clips),
+        warp_marker_count=warp_count,
+    )
+
+
+@dataclass
+class ContentDifference:
+    category: str
+    key: str
+    message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"category": self.category, "key": self.key, "message": self.message}
+
+
+@dataclass
+class ContentVerification:
+    source: ContentSnapshot
+    converted: ContentSnapshot
+    differences: list[ContentDifference] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.differences
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "source": self.source.as_dict(),
+            "converted": self.converted.as_dict(),
+            "differences": [difference.as_dict() for difference in self.differences],
+        }
+
+
+def _short(value: Any, limit: int = 400) -> str:
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "..."
+
+
+def _compare_scalar(
+    category: str,
+    name: str,
+    source: Any,
+    converted: Any,
+    differences: list[ContentDifference],
+) -> None:
+    if source != converted:
+        differences.append(
+            ContentDifference(
+                category,
+                name,
+                f"{name} changed from {_short(source)} to {_short(converted)}.",
+            )
+        )
+
+
+def _first_difference(
+    left: Any, right: Any, path: str = ""
+) -> tuple[str, Any, Any]:
+    """Return the first differing field path and its two values."""
+    if type(left) is not type(right):
+        return path or "value", left, right
+    if isinstance(left, dict):
+        for key in sorted(set(left) | set(right)):
+            child_path = f"{path}.{key}" if path else key
+            if key not in left:
+                return child_path, None, right[key]
+            if key not in right:
+                return child_path, left[key], None
+            if left[key] != right[key]:
+                return _first_difference(left[key], right[key], child_path)
+        return path or "value", left, right
+    if isinstance(left, list):
+        if len(left) != len(right):
+            index = min(len(left), len(right))
+            return f"{path}[{index}]", len(left), len(right)
+        for index, (left_item, right_item) in enumerate(zip(left, right)):
+            if left_item != right_item:
+                return _first_difference(left_item, right_item, f"{path}[{index}]")
+        return path or "value", left, right
+    return path or "value", left, right
+
+
+def _compare_list(
+    category: str,
+    name: str,
+    source: list[Any],
+    converted: list[Any],
+    differences: list[ContentDifference],
+) -> None:
+    if source == converted:
+        return
+    if len(source) != len(converted):
+        differences.append(
+            ContentDifference(
+                category,
+                name,
+                f"{name} count changed from {len(source)} to {len(converted)}.",
+            )
+        )
+    for index, (left, right) in enumerate(zip(source, converted)):
+        if left != right:
+            field, old, new = _first_difference(left, right)
+            differences.append(
+                ContentDifference(
+                    category,
+                    f"{name}[{index}]",
+                    f"{name}[{index}] changed at {field}: "
+                    f"{_short(old)} -> {_short(new)}.",
+                )
+            )
+            break
+
+
+def _compare_mapping(
+    category: str,
+    name: str,
+    source: dict[str, Any],
+    converted: dict[str, Any],
+    differences: list[ContentDifference],
+) -> None:
+    for key in sorted(set(source) - set(converted)):
+        differences.append(
+            ContentDifference(category, key, f"{name} entry {key} is missing.")
+        )
+    for key in sorted(set(converted) - set(source)):
+        differences.append(
+            ContentDifference(category, key, f"{name} entry {key} was added.")
+        )
+    for key in sorted(set(source) & set(converted)):
+        if source[key] != converted[key]:
+            field, old, new = _first_difference(source[key], converted[key])
+            differences.append(
+                ContentDifference(
+                    category,
+                    key,
+                    f"{name} entry {key} changed at {field}: "
+                    f"{_short(old)} -> {_short(new)}.",
+                )
+            )
+
+
+def verify_content(
+    source: ElementTree | Element, converted: ElementTree | Element
+) -> ContentVerification:
+    """Compare musical/project content between source and converted trees."""
+    source_snapshot = snapshot_document(source)
+    converted_snapshot = snapshot_document(converted)
+    differences: list[ContentDifference] = []
+
+    _compare_scalar(
+        "transport", "tempo", source_snapshot.tempo, converted_snapshot.tempo, differences
+    )
+    _compare_scalar(
+        "transport",
+        "time_signature",
+        source_snapshot.time_signature,
+        converted_snapshot.time_signature,
+        differences,
+    )
+    _compare_list(
+        "transport",
+        "time_signatures",
+        source_snapshot.time_signatures,
+        converted_snapshot.time_signatures,
+        differences,
+    )
+    _compare_list(
+        "tracks", "tracks", source_snapshot.tracks, converted_snapshot.tracks, differences
+    )
+    _compare_list(
+        "scenes", "scenes", source_snapshot.scenes, converted_snapshot.scenes, differences
+    )
+    _compare_mapping(
+        "clips",
+        "session_clips",
+        source_snapshot.session_clips,
+        converted_snapshot.session_clips,
+        differences,
+    )
+    _compare_list(
+        "arrangement",
+        "arrangement_clips",
+        source_snapshot.arrangement_clips,
+        converted_snapshot.arrangement_clips,
+        differences,
+    )
+    _compare_list(
+        "arrangement",
+        "locators",
+        source_snapshot.locators,
+        converted_snapshot.locators,
+        differences,
+    )
+    _compare_mapping(
+        "automation",
+        "automation",
+        source_snapshot.automation,
+        converted_snapshot.automation,
+        differences,
+    )
+    _compare_list(
+        "references",
+        "sample_references",
+        source_snapshot.sample_references,
+        converted_snapshot.sample_references,
+        differences,
+    )
+    _compare_scalar(
+        "summary",
+        "midi_note_count",
+        source_snapshot.midi_note_count,
+        converted_snapshot.midi_note_count,
+        differences,
+    )
+    _compare_scalar(
+        "summary",
+        "midi_clip_count",
+        source_snapshot.midi_clip_count,
+        converted_snapshot.midi_clip_count,
+        differences,
+    )
+    _compare_scalar(
+        "summary",
+        "audio_clip_count",
+        source_snapshot.audio_clip_count,
+        converted_snapshot.audio_clip_count,
+        differences,
+    )
+    _compare_scalar(
+        "summary",
+        "warp_marker_count",
+        source_snapshot.warp_marker_count,
+        converted_snapshot.warp_marker_count,
+        differences,
+    )
+
+    return ContentVerification(
+        source=source_snapshot,
+        converted=converted_snapshot,
+        differences=differences,
+    )
+
+
+def format_content_verification(
+    verification: ContentVerification,
+    *,
+    source_label: str | None = None,
+    converted_label: str | None = None,
+) -> str:
+    status = "PASS" if verification.ok else "FAIL"
+    source = verification.source
+    converted = verification.converted
+    lines = [
+        "# LiveBridge content verification",
+        "",
+        f"- Result: **{status}**",
+    ]
+    if source_label:
+        lines.append(f"- Source: `{source_label}`")
+    if converted_label:
+        lines.append(f"- Converted: `{converted_label}`")
+    lines += [
+        "",
+        "## Preserved content",
+        "",
+        "| Metric | Source | Converted |",
+        "| --- | ---: | ---: |",
+        f"| Tracks | {len(source.tracks)} | {len(converted.tracks)} |",
+        f"| Scenes | {len(source.scenes)} | {len(converted.scenes)} |",
+        f"| MIDI clips | {source.midi_clip_count} | {converted.midi_clip_count} |",
+        f"| MIDI notes | {source.midi_note_count} | {converted.midi_note_count} |",
+        f"| Audio clips | {source.audio_clip_count} | {converted.audio_clip_count} |",
+        f"| Warp markers | {source.warp_marker_count} | {converted.warp_marker_count} |",
+        f"| Arrangement clips | {len(source.arrangement_clips)} | "
+        f"{len(converted.arrangement_clips)} |",
+        f"| Locators | {len(source.locators)} | {len(converted.locators)} |",
+        f"| Automation envelopes | {len(source.automation)} | "
+        f"{len(converted.automation)} |",
+        f"| Sample references | {len(source.sample_references)} | "
+        f"{len(converted.sample_references)} |",
+        "",
+        "## Transport",
+        "",
+        f"- Tempo: `{source.tempo}` -> `{converted.tempo}`",
+        f"- Time signature id: `{source.time_signature}` -> "
+        f"`{converted.time_signature}`",
+    ]
+    if source.time_signatures:
+        lines.append("")
+        lines.append("Time signatures:")
+        for signature in source.time_signatures:
+            lines.append(
+                f"- Id={signature['id']}: {signature['numerator']}/"
+                f"{signature['denominator']} at {signature['time']}"
+            )
+
+    lines += ["", "## Differences", ""]
+    if verification.ok:
+        lines.append(
+            "No semantic content differences detected. This verifies data "
+            "preservation, not Ableton compatibility."
+        )
+    else:
+        for difference in verification.differences:
+            lines.append(
+                f"- **{difference.category}** `{difference.key}`: "
+                f"{difference.message}"
+            )
+    lines.append("")
+    return "\n".join(lines)

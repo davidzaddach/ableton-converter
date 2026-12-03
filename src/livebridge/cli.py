@@ -21,6 +21,7 @@ from .comparator import (
     unified_xml_diff,
     write_comparison_json,
 )
+from .content import format_content_verification, verify_content
 from .converter import (
     ConversionBlockedError,
     ConversionError,
@@ -115,6 +116,31 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         )
         print(f"Wrote {destination}", file=sys.stderr)
     return 0 if analysis.strict_ready else 2
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    source = read_als(args.source)
+    converted = read_als(args.converted)
+    verification = verify_content(source.tree, converted.tree)
+    if args.json:
+        _print_markdown(
+            json.dumps(verification.as_dict(), indent=2, ensure_ascii=False)
+        )
+    else:
+        _print_markdown(
+            format_content_verification(
+                verification,
+                source_label=str(source.path),
+                converted_label=str(converted.path),
+            )
+        )
+    if args.output:
+        destination = _write_text(
+            Path(args.output),
+            json.dumps(verification.as_dict(), indent=2, ensure_ascii=False) + "\n",
+        )
+        print(f"Wrote {destination}", file=sys.stderr)
+    return 0 if verification.ok else 3
 
 
 def _cmd_rules(args: argparse.Namespace) -> int:
@@ -225,6 +251,15 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_parser.add_argument("--json", action="store_true", help="Print JSON")
     analyze_parser.add_argument("--output", help="Write the JSON analysis to a file")
     analyze_parser.set_defaults(func=_cmd_analyze)
+
+    verify_parser = subparsers.add_parser(
+        "verify", help="Verify that musical content survived conversion"
+    )
+    verify_parser.add_argument("source", help="Original Live 13 .als file")
+    verify_parser.add_argument("converted", help="Converted .als file")
+    verify_parser.add_argument("--json", action="store_true", help="Print JSON")
+    verify_parser.add_argument("--output", help="Write the JSON report to a file")
+    verify_parser.set_defaults(func=_cmd_verify)
 
     rules_parser = subparsers.add_parser("rules", help="List implemented rules")
     rules_parser.add_argument("--json", action="store_true", help="Print JSON")

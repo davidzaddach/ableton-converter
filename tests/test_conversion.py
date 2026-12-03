@@ -11,6 +11,7 @@ from livebridge.als_writer import AlsWriteError
 from livebridge.converter import (
     ConversionBlockedError,
     ConversionOptions,
+    ConversionValidationError,
     convert_document,
     convert_file,
 )
@@ -166,6 +167,37 @@ def test_lossy_mode_removes_blocking_data() -> None:
     )
     assert result.ok
     assert result.validation.ok
+
+
+def test_content_difference_blocks_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    source = fixture("live13/02-midi.als")
+    target = fixture("live12/02-midi.als")
+    output = tmp_path / "converted.als"
+
+    def fake_verify_content(source_tree, converted_tree):
+        return SimpleNamespace(
+            ok=False,
+            differences=[
+                SimpleNamespace(
+                    key="MidiTrack:12/scene[0]",
+                    message="notes[0].velocity changed",
+                )
+            ],
+        )
+
+    monkeypatch.setattr(
+        "livebridge.converter.verify_content", fake_verify_content
+    )
+    with pytest.raises(ConversionValidationError, match="content"):
+        convert_file(
+            source,
+            ConversionOptions(target_template=target, output=output),
+        )
+    assert not output.exists()
 
 
 def test_parameter_range_rule_uses_template() -> None:
