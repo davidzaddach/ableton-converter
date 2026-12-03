@@ -67,6 +67,15 @@ VOLATILE_TAGS = {
     "VideoWindowRect",
     "OverwriteProtectionNumber",
     "PreferredContentViewMode",
+    # Observed to change after a pure Live 12 open/save without content edits.
+    "AutomationMode",
+    "CurrentTime",
+    "IsContentSelectedInDocument",
+    "NoteEditorFoldOutScroll",
+    "NoteEditorFoldOutZoom",
+    "SelectedDevice",
+    "SavedPlayingSlot",
+    "SavedPlayingOffset",
 }
 
 VOLATILE_PATH_PARTS = {

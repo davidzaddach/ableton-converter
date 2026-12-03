@@ -36,6 +36,7 @@ from .reporting import (
     write_conversion_markdown,
 )
 from .rules.registry import all_rules, supported_directions
+from .volatility import audit_volatility, format_volatile_audit
 
 
 def _print_markdown(text: str) -> None:
@@ -141,6 +142,25 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         )
         print(f"Wrote {destination}", file=sys.stderr)
     return 0 if verification.ok else 3
+
+
+def _cmd_audit_volatile(args: argparse.Namespace) -> int:
+    left = read_als(args.left)
+    right = read_als(args.right)
+    audit = audit_volatility(left.tree, right.tree)
+    if args.json:
+        _print_markdown(
+            json.dumps(audit.as_dict(), indent=2, ensure_ascii=False)
+        )
+    else:
+        _print_markdown(format_volatile_audit(audit))
+    if args.output:
+        destination = _write_text(
+            Path(args.output),
+            json.dumps(audit.as_dict(), indent=2, ensure_ascii=False) + "\n",
+        )
+        print(f"Wrote {destination}", file=sys.stderr)
+    return 0
 
 
 def _cmd_rules(args: argparse.Namespace) -> int:
@@ -260,6 +280,16 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--json", action="store_true", help="Print JSON")
     verify_parser.add_argument("--output", help="Write the JSON report to a file")
     verify_parser.set_defaults(func=_cmd_verify)
+
+    volatile_parser = subparsers.add_parser(
+        "audit-volatile",
+        help="Review attributes classified as volatile between two projects",
+    )
+    volatile_parser.add_argument("left", help="Left/reference .als file")
+    volatile_parser.add_argument("right", help="Right/compared .als file")
+    volatile_parser.add_argument("--json", action="store_true", help="Print JSON")
+    volatile_parser.add_argument("--output", help="Write the JSON audit to a file")
+    volatile_parser.set_defaults(func=_cmd_audit_volatile)
 
     rules_parser = subparsers.add_parser("rules", help="List implemented rules")
     rules_parser.add_argument("--json", action="store_true", help="Print JSON")

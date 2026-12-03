@@ -3,8 +3,8 @@
 Structural comparison answers "does the XML look like the target?".  This
 module answers a different question: "did the musical and project content
 survive?"  It extracts tempo, time signatures, tracks, scenes, clips, MIDI
-notes, automation, arrangement data, sample references and warp state, then
-compares the source with the converted document.
+notes, automation, arrangement data, sample references, warp state, device
+state and routing, then compares the source with the converted document.
 
 The snapshot deliberately ignores values that conversion is allowed to change
 (for example ``TakeId`` sentinels, ``MacroMappingMode`` defaults, view state and
@@ -13,12 +13,18 @@ generated ids).  A content difference is a safety failure and blocks writing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from typing import Any
 from xml.etree.ElementTree import Element, ElementTree
 
-from .inspector import AUDIO_EXTENSIONS, TRACK_TAGS
+from .inspector import (
+    AUDIO_EXTENSIONS,
+    MAX_DEVICE_TAGS,
+    PLUGIN_DEVICE_TAGS,
+    TRACK_TAGS,
+)
 
 # Clips inside these containers are not project clips.  Freeze sequencer slots
 # are cache data, the GroovePool contains the built-in groove preview, and take
@@ -53,6 +59,35 @@ AUDIO_DETAIL_TAGS = (
     "IsWarped",
     "WarpMarkers",
     "AutomationEnvelopes",
+)
+
+# Nodes that the documented conversion rules may add, remove or rewrite.  They
+# are excluded from device/routing state hashes so that a legitimate conversion
+# change does not look like lost plugin state.
+CONVERSION_MUTABLE_TAGS = {
+    "MacroMappingMode",
+    "MidiControllerRange",
+    "MidiCCOnOffThresholds",
+    "ViewStateFxSlotCount",
+    "OverwriteProtectionNumber",
+}
+
+# Routing and mixer state that must survive conversion.  The paths are relative
+# to a track element; absent paths are simply omitted.
+ROUTING_PATHS = (
+    "DeviceChain/AudioInputRouting",
+    "DeviceChain/AudioOutputRouting",
+    "DeviceChain/MidiInputRouting",
+    "DeviceChain/MidiOutputRouting",
+    "DeviceChain/Mixer/Volume",
+    "DeviceChain/Mixer/Pan",
+    "DeviceChain/Mixer/Sends",
+    "DeviceChain/Mixer/CrossFadeState",
+    "DeviceChain/Mixer/SoloSink",
+    "TrackGroupId",
+    "LinkedTrackGroupId",
+    "Freeze",
+    "PostProcessFreezeClips",
 )
 
 
@@ -106,35 +141,52 @@ def _track_name(track: Element) -> str:
     return ""
 
 
-def _canonical(element: Element | None, path: str = "") -> dict[str, Any] | None:
+def _canonical(
+    element: Element | None,
+    path: str = "",
+    ignore_tags: frozenset[str] = frozenset(),
+) -> dict[str, Any] | None:
     """Return an order-preserving, whitespace-insensitive representation."""
-    if element is None:
+    if element is None or element.tag in ignore_tags:
         return None
+    attributes = dict(element.attrib)
+    # Application-bundle paths are intentionally rewritten by LB015.  Compare
+    # their resource suffix instead of the installation prefix.
+    if element.tag == "Path":
+        value = attributes.get("Value")
+        marker = ".app/Contents/App-Resources"
+        if value and marker in value:
+            attributes["Value"] = "<APP_RESOURCES>" + value[
+                value.index(marker) + len(marker) :
+            ]
     node: dict[str, Any] = {
         "path": path,
         "tag": element.tag,
-        "attributes": dict(element.attrib),
+        "attributes": attributes,
     }
     text = (element.text or "").strip()
     if text:
         node["text"] = text
     children = [
-        _canonical(child, f"{path}/{child.tag}")
+        _canonical(child, f"{path}/{child.tag}", ignore_tags)
         for child in element
         if isinstance(child.tag, str)
     ]
+    children = [child for child in children if child is not None]
     if children:
         node["children"] = children
     return node
 
 
 def _canonical_list(
-    parent: Element | None, tags: tuple[str, ...]
+    parent: Element | None,
+    tags: tuple[str, ...],
+    ignore_tags: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     if parent is None:
         return {}
     return {
-        tag: _canonical(parent.find(tag), tag)
+        tag: _canonical(parent.find(tag), tag, ignore_tags)
         for tag in tags
         if parent.find(tag) is not None
     }
@@ -267,6 +319,91 @@ def _clip_entry(clip: Element, parents: dict[Element, Element]) -> dict[str, Any
     return entry
 
 
+def _track_elements(root: Element) -> list[Element]:
+    live_set = root.find("LiveSet")
+    tracks_parent = live_set.find("Tracks") if live_set is not None else None
+    if tracks_parent is None:
+        return []
+    return [track for track in list(tracks_parent) if isinstance(track.tag, str)]
+
+
+def _device_name(device: Element) -> str:
+    user_name = _child_value(device, "UserName")
+    if user_name:
+        return user_name
+    device_id = device.find("DeviceId")
+    if device_id is not None and device_id.attrib.get("Name"):
+        return device_id.attrib["Name"]
+    return device.tag
+
+
+def _device_kind(device: Element) -> str:
+    if device.tag in PLUGIN_DEVICE_TAGS:
+        return "plugin"
+    if device.tag in MAX_DEVICE_TAGS:
+        return "max_for_live"
+    return "native"
+
+
+def _count_nodes(node: dict[str, Any] | None) -> int:
+    if node is None:
+        return 0
+    return 1 + sum(_count_nodes(child) for child in node.get("children", []))
+
+
+def _state_digest(element: Element) -> tuple[str, int]:
+    canonical = _canonical(
+        element, element.tag, frozenset(CONVERSION_MUTABLE_TAGS)
+    )
+    payload = json.dumps(
+        canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest(), _count_nodes(canonical)
+
+
+def _devices(root: Element) -> dict[str, dict[str, Any]]:
+    devices: dict[str, dict[str, Any]] = {}
+    for track in _track_elements(root):
+        track_key = _track_key(track)
+        for container_index, container in enumerate(track.iter("Devices")):
+            for device_index, device in enumerate(list(container)):
+                if not isinstance(device.tag, str):
+                    continue
+                digest, node_count = _state_digest(device)
+                key = (
+                    f"{track_key}/devices[{container_index}]"
+                    f"[{device_index}]"
+                )
+                devices[key] = {
+                    "track": track_key,
+                    "index": device_index,
+                    "tag": device.tag,
+                    "id": device.attrib.get("Id"),
+                    "name": _device_name(device),
+                    "kind": _device_kind(device),
+                    "state_sha256": digest,
+                    "state_element_count": node_count,
+                }
+    return devices
+
+
+def _routing(root: Element) -> dict[str, dict[str, Any]]:
+    routing: dict[str, dict[str, Any]] = {}
+    ignored = frozenset(CONVERSION_MUTABLE_TAGS)
+    for track in _track_elements(root):
+        state = {
+            path: _canonical(track.find(path), path, ignored)
+            for path in ROUTING_PATHS
+            if track.find(path) is not None
+        }
+        routing[_track_key(track)] = {
+            "type": track.tag,
+            "name": _track_name(track),
+            "state": state,
+        }
+    return routing
+
+
 def _session_clips(
     root: Element, parents: dict[Element, Element]
 ) -> dict[str, dict[str, Any]]:
@@ -320,14 +457,8 @@ def _arrangement_clips(
 
 
 def _tracks(root: Element) -> list[dict[str, Any]]:
-    live_set = root.find("LiveSet")
-    tracks_parent = live_set.find("Tracks") if live_set is not None else None
     tracks: list[dict[str, Any]] = []
-    if tracks_parent is None:
-        return tracks
-    for index, track in enumerate(list(tracks_parent)):
-        if not isinstance(track.tag, str):
-            continue
+    for index, track in enumerate(_track_elements(root)):
         tracks.append(
             {
                 "index": index,
@@ -455,6 +586,8 @@ class ContentSnapshot:
     arrangement_clips: list[dict[str, Any]] = field(default_factory=list)
     locators: list[dict[str, Any]] = field(default_factory=list)
     automation: dict[str, dict[str, Any]] = field(default_factory=dict)
+    devices: dict[str, dict[str, Any]] = field(default_factory=dict)
+    routing: dict[str, dict[str, Any]] = field(default_factory=dict)
     sample_references: list[dict[str, Any]] = field(default_factory=list)
     midi_note_count: int = 0
     midi_clip_count: int = 0
@@ -472,6 +605,8 @@ class ContentSnapshot:
             "arrangement_clips": self.arrangement_clips,
             "locators": self.locators,
             "automation": self.automation,
+            "devices": self.devices,
+            "routing": self.routing,
             "sample_references": self.sample_references,
             "midi_note_count": self.midi_note_count,
             "midi_clip_count": self.midi_clip_count,
@@ -510,6 +645,8 @@ def snapshot_document(document: ElementTree | Element) -> ContentSnapshot:
         arrangement_clips=arrangement,
         locators=_locators(root),
         automation=_automation(root, parents),
+        devices=_devices(root),
+        routing=_routing(root),
         sample_references=_sample_reference_list(root),
         midi_note_count=sum(len(clip.get("notes", [])) for clip in midi_clips),
         midi_clip_count=len(midi_clips),
@@ -716,6 +853,20 @@ def verify_content(
         converted_snapshot.automation,
         differences,
     )
+    _compare_mapping(
+        "devices",
+        "devices",
+        source_snapshot.devices,
+        converted_snapshot.devices,
+        differences,
+    )
+    _compare_mapping(
+        "routing",
+        "routing",
+        source_snapshot.routing,
+        converted_snapshot.routing,
+        differences,
+    )
     _compare_list(
         "references",
         "sample_references",
@@ -794,6 +945,11 @@ def format_content_verification(
         f"| Locators | {len(source.locators)} | {len(converted.locators)} |",
         f"| Automation envelopes | {len(source.automation)} | "
         f"{len(converted.automation)} |",
+        f"| Devices | {len(source.devices)} | {len(converted.devices)} |",
+        f"| Plugin devices | "
+        f"{sum(1 for item in source.devices.values() if item['kind'] == 'plugin')} | "
+        f"{sum(1 for item in converted.devices.values() if item['kind'] == 'plugin')} |",
+        f"| Routing entries | {len(source.routing)} | {len(converted.routing)} |",
         f"| Sample references | {len(source.sample_references)} | "
         f"{len(converted.sample_references)} |",
         "",

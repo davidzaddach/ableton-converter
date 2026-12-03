@@ -60,6 +60,11 @@ def _content_lines(result: ConversionResult) -> list[str]:
         f"| Locators | {len(source.locators)} | {len(converted.locators)} |",
         f"| Automation envelopes | {len(source.automation)} | "
         f"{len(converted.automation)} |",
+        f"| Devices | {len(source.devices)} | {len(converted.devices)} |",
+        f"| Plugin devices | "
+        f"{sum(1 for item in source.devices.values() if item['kind'] == 'plugin')} | "
+        f"{sum(1 for item in converted.devices.values() if item['kind'] == 'plugin')} |",
+        f"| Routing entries | {len(source.routing)} | {len(converted.routing)} |",
         f"| Sample references | {len(source.sample_references)} | "
         f"{len(converted.sample_references)} |",
         "",

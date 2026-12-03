@@ -47,6 +47,58 @@ def test_snapshot_extracts_midi_content() -> None:
     assert [note["duration"] for note in notes] == ["0.75", "0.75", "0.75", "0.75"]
 
 
+def test_snapshot_extracts_devices_and_routing() -> None:
+    snapshot = snapshot_document(read_als(fixture("live13/02-midi.als")).tree)
+    assert len(snapshot.devices) == 3
+    assert {device["kind"] for device in snapshot.devices.values()} == {"native"}
+    assert {device["tag"] for device in snapshot.devices.values()} == {
+        "Drift",
+        "Reverb",
+        "Delay",
+    }
+    assert set(snapshot.routing) == {"MidiTrack:12", "ReturnTrack:2", "ReturnTrack:3"}
+    assert (
+        snapshot.routing["MidiTrack:12"]["state"]["DeviceChain/AudioOutputRouting"][
+            "children"
+        ][0]["attributes"]["Value"]
+        == "AudioOut/Main"
+    )
+
+
+def test_detects_device_state_change() -> None:
+    document = read_als(fixture("live13/02-midi.als"))
+    converted = copy.deepcopy(document.tree)
+    device = next(converted.getroot().iter("Drift"))
+    parameter = next(device.iter("Manual"))
+    parameter.set("Value", "0.123")
+
+    verification = verify_content(document.tree, converted)
+    assert not verification.ok
+    assert any(
+        difference.category == "devices"
+        and "state_sha256" in difference.message
+        for difference in verification.differences
+    )
+
+
+def test_detects_routing_change() -> None:
+    document = read_als(fixture("live13/02-midi.als"))
+    converted = copy.deepcopy(document.tree)
+    routing = converted.getroot().find(
+        ".//Tracks/MidiTrack/DeviceChain/AudioOutputRouting/Target"
+    )
+    assert routing is not None
+    routing.set("Value", "AudioOut/Other")
+
+    verification = verify_content(document.tree, converted)
+    assert not verification.ok
+    assert any(
+        difference.category == "routing"
+        and "AudioOutputRouting" in difference.message
+        for difference in verification.differences
+    )
+
+
 def test_snapshot_extracts_empty_project() -> None:
     snapshot = snapshot_document(read_als(fixture("live13/01-empty.als")).tree)
     assert snapshot.tempo == "120"
