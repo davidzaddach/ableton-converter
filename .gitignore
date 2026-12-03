@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Private Ableton fixtures and audio (must not be committed by default)
+fixtures/
+*.als
+*.wav
+*.aif
+*.aiff
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.rex
+*.rx2
+*.sd2
+
+# Generated output and reports
+reports/
+*.report.json
+*.report.md
+
+# OS
+.DS_Store

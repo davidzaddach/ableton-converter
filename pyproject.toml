@@ -1,0 +1,24 @@
+[project]
+name = "livebridge"
+version = "0.1.0"
+description = "Local-first converter for Ableton Live 13 Beta projects targeting Live 12"
+readme = "README.md"
+authors = [
+    { name = "David" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+livebridge = "livebridge.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["uv_build>=0.11.27,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
