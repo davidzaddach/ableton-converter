@@ -1,0 +1,138 @@
+# Architecture
+
+## Goals
+
+LiveBridge converts Ableton Live 13 Beta `.als` projects to files targeting
+Live 12 while preserving as much project data as possible. It is local-first,
+standard-library-only at runtime, and deliberately conservative: every
+transformation must be justified by real fixture evidence.
+
+The conversion engine is independent of the CLI so it can be embedded in a
+future GUI or service.
+
+## Data flow
+
+```text
+.als (gzip)
+  -> als_reader.read_als
+       - gzip magic and stream checks
+       - decompression limits (size and ratio)
+       - DOCTYPE/ENTITY rejection
+       - XML parse with comments/PIs preserved
+       - element count/depth limits
+       - version parsing
+  -> inspector.inspect_document          (read-only facts)
+  -> analyzer.analyze_document           (feature/risk assessment)
+  -> converter.convert_document
+       - deep-copy the XML tree
+       - build RuleContext
+       - assess/apply rules in order
+       - validate invariants
+       - verify source hash unchanged
+       - serialize + compress deterministically
+       - write atomically (never the source, no overwrite by default)
+  -> reporting                            (JSON + Markdown)
+```
+
+The comparator is a separate read-only path:
+
+```text
+left .als  -> build_records -> path-indexed elements
+right .als -> build_records -> path-indexed elements
+           -> added/removed/renamed/value/attribute/nesting changes
+           -> volatile vs. potential schema changes
+```
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `als_reader.py` | Secure gzip/XML ingestion, limits, provenance hashes. |
+| `als_writer.py` | Deterministic XML/gzip serialization and atomic writes. |
+| `inspector.py` | Read-only project summary: tracks, clips, devices, references, ids. |
+| `comparator.py` | Structural path comparison with volatile/schema separation. |
+| `analyzer.py` | Conversion risk analysis and rule assessments. |
+| `converter.py` | Orchestration, safety policy, target profile resolution. |
+| `validator.py` | Post-conversion invariants and reference checks. |
+| `reporting.py` | JSON/Markdown conversion reports. |
+| `cli.py` | Argument parsing and command dispatch. |
+| `rules/base.py` | Rule primitives, risk/category model, target profile. |
+| `rules/registry.py` | Supported direction lookup. |
+| `rules/live13_to_live12.py` | Evidence-backed Live 13 -> Live 12 rules. |
+
+## Rule model
+
+Each rule is an independent object with:
+
+- a stable id (`LB001` ...),
+- a description and explicit evidence,
+- a risk (`SAFE`, `WARNING`, `LOSSY`, `UNSUPPORTED`),
+- a category,
+- supported modes,
+- `assess(context)` without mutation,
+- `apply(context)` with a structured outcome,
+- optional validation hooks.
+
+`RuleContext` carries the working tree, target profile, mode and an optional
+Live 12 target template. Rules never write files.
+
+### Why paths and not global string replacement
+
+Ableton ids, `Value` nodes and view-state fields are heavily reused. Replacing
+strings globally would corrupt unrelated content. Rules therefore operate on
+element identities, parent relationships and structural paths.
+
+### Strictness
+
+`strict` aborts when any rule assessment reports `blocking` (for example a
+non-default `MacroMappingMode` or active step-sequencer data). `best-effort`
+proceeds and preserves the unsupported data while reporting it. `lossy`
+removes it and requires an explicit `--allow-lossy` opt-in at the CLI.
+
+## Determinism and safety
+
+- XML is indented with tabs and serialized in document order.
+- gzip uses `mtime=0` and no filename header.
+- Writes go to a temporary file in the destination directory, then
+  `os.replace`.
+- The destination is rejected if it equals the source.
+- Existing destinations are rejected unless `--overwrite` is explicit.
+- The source compressed hash is checked before and after conversion.
+- Validation runs before writing; a failed validation writes nothing.
+
+## Target profile and template
+
+The default target profile is the exact build observed in the Live 12
+fixtures (`12.0_12402`, schema 5, revision `e332...`). A `--target-template`
+can override root metadata, `ViewStateFxSlotCount`,
+`OverwriteProtectionNumber` and application-resource paths.
+
+Live 13 removed per-parameter `MidiControllerRange` and
+`MidiCCOnOffThresholds` nodes that Live 12 expects. `LB016` copies those nodes
+from a structurally matching Live 12 template. Matching uses the owner path
+(track/device/mixer) and the parameter position. If no matching template is
+available, the nodes are not invented; the analysis reports a warning.
+
+## Why an independent implementation?
+
+Three existing projects were reviewed:
+
+- `montronedsp/alsconverter` (Python, Live 12 -> 11): good rule-engine
+  architecture, but a different direction and synthetic fixtures.
+- `kevinkirsten/ableton-als` (TypeScript, Live 12 -> 10): excellent surgical
+  edit and validation work, but a different language and target.
+- `drj-io/abletron` (Node): root-header replacement only; explicitly
+  unreliable.
+
+LiveBridge reuses the *ideas* (explicit rules, structural validation,
+conservative modes) but not the code, because the target direction, language
+and fixture evidence differ.
+
+## Limitations
+
+- No converted project has been opened in Live 12 yet.
+- Parameter metadata restoration requires a matching Live 12 template.
+- Plugin/Max for Live internals are opaque and preserved, not transformed.
+- Audio and sample references are preserved; no audio fixture exists yet.
+- The comparator is heuristic: absence of a reported difference is not proof
+  of compatibility.
