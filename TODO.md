@@ -34,13 +34,16 @@
 - [x] Audit attributes classified as volatile for `01-empty` and `02-midi`.
 - [x] Document the Milestone 3 plan and required fixtures.
 - [x] Add a per-project compatibility report template.
-- [ ] Obtain the audio/warp fixture pair (`03-audio`).
-- [ ] Obtain the native-device/automation fixture pair.
-- [ ] Obtain the external-plugin/Max for Live fixture pair.
-- [ ] Obtain the arrangement/take-lane fixture pair.
-- [ ] Analyze each pair and derive rules only from proven differences.
+- [x] Obtain the audio/warp fixture pair (`03-audio`).
+- [x] Obtain the native-device/automation fixture pair (`04-devices`,
+      `06-automation`).
+- [x] Obtain the external-plugin/Max for Live fixture pair (`05-plugins`).
+- [x] Obtain the arrangement/take-lane fixture pair (`07-arrangement`).
+- [x] Analyze each pair and derive rules only from proven differences
+      (`LB017`–`LB024`; `LB014` removed as unsound).
+- [x] Convert and verify each project; write one report per project under
+      `docs/projects/`.
 - [ ] Investigate `Pattern` / `PatternLength` after Live 12 re-save.
-- [ ] Convert and verify each project; write one report per project.
 - [ ] Manually open, save and reopen each converted project in Live 12.
 
 ## Next steps after manual verification
@@ -58,11 +61,14 @@
 ## Known limitations
 
 - Parameter range restoration depends on a structurally matching Live 12
-  template.
+  template; take-id restoration (`LB024`) depends on a matching clip layout.
 - Plugin and Max for Live compatibility cannot be verified structurally.
-- No audio, sample-reference, warp-marker or arrangement fixture exists yet.
+  Opaque payloads (`Buffer`, `Blob`, plugin float precision) and
+  `SamplesToAutoWarp` still differ from the Live 12 re-save in `05`/`06`.
 - The empty and MIDI projects have been manually opened and re-saved in
   Live 12; the MIDI automation lanes were not checked visually.
+- The audio, device, plugin, automation and arrangement projects (`03`..`07`)
+  are automated-only; manual Live 12 verification is pending.
 - The MIDI re-save rewrites `Pattern` and `PatternLength`; the functional
   impact is unknown.
 - `best-effort` and `lossy` modes are implemented but unverified in Live.

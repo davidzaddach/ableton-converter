@@ -157,7 +157,8 @@ committed.
 
 ## Current blockers
 
-- No audio, plugin or arrangement fixture pair is present yet.
 - The `Pattern` / `PatternLength` changes after a Live 12 re-save are not
   understood and must not be reclassified as harmless.
 - Manual visual confirmation of the `02-midi` automation lanes is still open.
+- Manual Live 12 verification of `03`..`07` is still open. Plugin/Max payload
+  and `SamplesToAutoWarp` residuals are documented but not resolved.

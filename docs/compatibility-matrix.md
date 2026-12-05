@@ -1,8 +1,10 @@
 # Compatibility matrix
 
 This matrix describes what LiveBridge currently *does* and how strongly it is
-evidenced. It does not assert Ableton compatibility. Both the empty and the
-MIDI converted project have been opened, saved and reopened in Live 12. The
+evidenced. It does not assert Ableton compatibility. The empty and MIDI
+converted projects have been opened, saved and reopened in Live 12. The audio,
+device, plugin, automation and arrangement projects (`03`..`07`) are converted
+and verified automatically; their manual Live 12 check is still pending. The
 automation lanes of the MIDI project have not been checked visually.
 
 Legend: **SAFE** = structural change backed by fixture evidence; **WARNING** =
@@ -26,14 +28,21 @@ be removed only with explicit opt-in.
 | --- | --- | --- | --- | --- | --- |
 | `MacroMappingMode` | Present (default 0) | Absent | `LB005` | SAFE (default) / WARNING (non-default) | Preserved if non-default |
 | Direct track `Pointee` | Present, unreferenced | Absent | `LB006` | SAFE | Removed when unreferenced |
-| `SavedPlaying*` on return/main/pre-hear | Present | Absent | `LB007` | SAFE | Removed |
+| `SavedPlaying*` on return/main/pre-hear/group tracks | Present | Absent | `LB007` | SAFE | Removed |
 | `EffectiveFreeze=false` on returns | Present | Absent | `LB008` | SAFE | Removed; `true` preserved |
 | Return-track `MainSequencer` | Present, empty | Absent | `LB009` | SAFE (empty) / LOSSY (content) | Removed when empty |
 | Return-track freeze slots | 8 empty per return | Absent | `LB010` | SAFE (empty) / LOSSY (filled) | Removed when empty |
 | Empty `AraArchives` | Present | Absent | `LB011` | SAFE (empty) / LOSSY (non-empty) | Removed when empty |
 | GroovePool clip features | `StepSequencer`, `MxSequencerSlot`, `MidiClipType` | Absent | `LB012` | SAFE (inactive) / LOSSY (active) | Removed when inactive |
 | Project clip features | Same feature nodes | Absent | `LB013` | SAFE (inactive) / LOSSY (active) | Removed when inactive |
-| `TakeId` on project clip | `0` | `-1` | `LB014` | WARNING | Mapped |
+| Empty per-clip ARA nodes | `AraPluginId=""`, `AraPluginName=""`, empty `AraArchive` | Absent | `LB017` | SAFE (empty) / LOSSY (non-empty) | Removed when empty |
+| Per-clip `AraCloneSrcPersistentId` | `-2147483648` sentinel | Absent | `LB019` | SAFE (sentinel) / LOSSY (other) | Removed when sentinel |
+| `SampleRef/DefaultChannelCount` | Present (`2`) | Absent | `LB018` | WARNING | Removed; sample identity untouched |
+| `TakeId` on project clip | `0` or `-1`, not deterministic | Template value | `LB024` | WARNING | Restored from template; preserved without template |
+| Rack macro layout | 32 wrapped macros, extra metadata | 16 flat macros | `LB020` | SAFE (default extras) / LOSSY (non-default) | Restructured |
+| `PowerMacroMappingCurve` | Present (default curve) | `PowerMacroMappingRange` | `LB021` | WARNING | Converted; non-default curve blocks strict |
+| `ChainSelector/Timeable` + `RelativePosition` | Nested/moved | Flat + `ChainSelectorRelativePosition` | `LB022` | WARNING | Restructured |
+| `NoteDispatchSettings` | Present, default | Absent | `LB023` | WARNING | Removed when default; blocks otherwise |
 | `ViewStateFxSlotCount` | Absent | `4` | `LB004` | SAFE | Added |
 | Seven Live 13 view-state fields | Present | Absent | `LB003` | SAFE | Removed |
 | `ClientSize` | Present, different geometry | Present | — | Volatile | Preserved |
@@ -44,27 +53,28 @@ be removed only with explicit opt-in.
 | Feature | Live 13 source | Live 12 target | Rule | Risk | Status |
 | --- | --- | --- | --- | --- | --- |
 | `MidiControllerRange` / `MidiCCOnOffThresholds` | Absent | Present | `LB016` | WARNING | Restored from matching template |
-| Native Drift/Reverb/Delay parameters | Present | Present | — | SAFE | Device state hash preserved |
-| Device state (opaque) | Present | Present | — | WARNING | SHA-256 state comparison; no plugin fixture |
-| Track routing (audio/MIDI in/out, sends, group) | Present | Present | — | SAFE | Compared structurally; no external routing fixture |
-| Third-party plugin devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched |
-| Max for Live devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched |
+| Native devices (`03`..`07`) | Present | Present | `LB016`, `LB020`..`LB023` | WARNING | Device state hash preserved |
+| Device state (opaque) | Present | Present | — | WARNING | SHA-256 state comparison |
+| Track routing (audio/MIDI in/out, sends, group) | Present | Present | — | SAFE | Compared structurally |
+| Third-party plugin devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; residual payload differences |
+| Max for Live devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; `Blob` text differs |
+| Plugin float parameters | Present | Present | — | WARNING | Last-digit float differences remain in `05-plugins` |
 
 ## Project content
 
 | Feature | Status |
 | --- | --- |
-| MIDI notes, velocities and durations | Verified for `02-midi`: 4 notes, pitches 60/64/67/72, velocities 100/90/110/100 |
+| MIDI notes, velocities and durations | Verified `02-midi`..`07-arrangement`; e.g. `04-devices` 24 notes, `06-automation` 8 notes |
 | MIDI clip position and loop | Verified for `02-midi`: scene 0, `0..4`, loop on |
-| Automation envelopes | Automatically verified for `02-midi`: 2 envelopes; manual visual check pending |
-| Tempo / time signature | Verified for both pairs: 120 BPM, 4/4 |
-| Track names, colors, grouping | Verified for both pairs |
-| Device presence and state | Verified for `02-midi`: 3 native devices, state hashes equal |
-| Routing and mixer state | Verified for `02-midi`: input/output routing, sends, volume, pan, group ids |
-| Arrangement clips / take lanes / locators | Not present in current fixtures; unverified |
-| Audio clips | No audio fixture; unverified |
-| Sample references | No sample fixture; unverified |
-| Warp markers / warp modes | No audio fixture; unverified |
+| Automation envelopes | Automatically verified `03`..`07` (2/2/2/7/2 envelopes); manual visual check pending |
+| Tempo / time signature | Verified: 120 BPM except `06-automation` 114 BPM; 4/4 |
+| Track names, colors, grouping | Verified for all seven pairs |
+| Device presence and state | Verified: `04-devices` 10 native devices, `05`/`06` 3 plugins + 1 Max device |
+| Routing and mixer state | Verified: 6..12 routing entries per project |
+| Arrangement clips / take lanes / locators | Verified: `03`/`07` one arrangement clip and 11 locators each |
+| Audio clips | Verified for `03`..`07` (4/1/2/2/4 session clips, sample refs present) |
+| Sample references | Verified for `03`..`07`; no missing samples |
+| Warp markers / warp modes | Verified: 12/3/6/6/12 markers preserved |
 | Unknown XML elements | Preserved unless a documented rule changes them |
 | Element order and ids | Preserved except documented id/view-state changes |
 | Volatile classification | Audited: 0 unclassified for `01-empty`, 4 for `02-midi` |
@@ -73,7 +83,7 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass: 60 passed (`uv run pytest -q`) |
+| Unit tests | Pass: 77 passed (`uv run pytest -q`) |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |
@@ -81,15 +91,14 @@ be removed only with explicit opt-in.
 | Device/routing verification tests | Pass |
 | Volatility audit tests | Pass |
 | Fixture integration tests | Pass with real fixtures present |
-| Structural match for `01-empty` | Pass (zero non-volatile differences with template) |
-| Structural match for `02-midi` | Pass (zero non-volatile differences with template) |
-| Content match for `01-empty` and `02-midi` | Pass (zero semantic differences) |
+| Structural match for `01-empty`, `02-midi`, `03-audio`, `04-devices`, `07-arrangement` | Pass (zero non-volatile differences with template) |
+| Structural match for `05-plugins` | Pass except 5 plugin payload/float residuals |
+| Structural match for `06-automation` | Pass except 1 AU preset payload residual |
+| Content match for `01`..`07` | Pass (zero semantic differences) |
 | Open `01-empty` in Live 12 | Passed manually (user report) |
 | Save/reload `01-empty` in Live 12 | Passed manually; re-save has zero non-volatile differences |
 | Open `02-midi` in Live 12 | Passed manually (user report) |
 | MIDI notes and playback `02-midi` | Passed manually (user report) |
 | Automation lanes `02-midi` | **Not yet checked visually** |
 | Save/reload `02-midi` in Live 12 | Passed manually; re-save has 4 unclassified attribute changes |
-| **Audio/sample/warp projects** | **No fixture available** |
-| **Arrangement/take-lane projects** | **No fixture available** |
-| **Plugin/ARA projects** | **Not yet tested** |
+| `03-audio`..`07-arrangement` in Live 12 | **Automated only; manual open/save pending** |

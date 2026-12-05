@@ -92,7 +92,7 @@ generated ids. They are still preserved in the converted file.
 
 | Tag | Change | Possible meaning | Assessment |
 | --- | --- | --- | --- |
-| `TakeId` | `-1 → 0` | Take-lane identifier on a project clip | Rule `LB014` maps `0 → -1` to match the Live 12 target fixture. Live 12 accepts `-1` and writes `0` on save. The project has no take lanes, so no observed functional difference. Keep `WARNING`, do not call it safe. |
+| `TakeId` | `-1 → 0` | Take-lane identifier on a project clip | Not a version constant. Across the `01`..`07` pairs it stays `0` in some clips and becomes `-1` in others; Live 12 accepts both. Rule `LB014` was removed; `LB024` restores the value from a matching template clip and preserves the source value without a template. |
 | `PatternLength` | `8 → 7` | Rhythm note-generator pattern length | Live 12 clamps or normalizes the value. This may be a real representational limit, not mere view state. |
 | `Pattern` | `14 → 7.82352924` | Rhythm note-generator pattern | Rewritten together with `PatternLength`; likely the same generator state. Potential data loss for generative settings. |
 | `Selection` | `false → true` | Groove pool selection | UI selection; low functional risk. |
@@ -103,11 +103,10 @@ generative pattern may sound different after conversion. This cannot be
 resolved without a dedicated fixture and a listening test. It must not be
 classified as volatile until that is understood.
 
-`TakeId` is also not proven irrelevant. The mapping `0 → -1` was derived from
-the target fixture and still produces a structural match, but the Live 12
-re-save shows that `0` is valid too. The rule stays in place because it is
-evidence-backed for the target structure; the audit only records that the value
-is not persistent.
+`TakeId` is also not proven irrelevant, but the larger fixture set disproved
+the earlier universal `0 → -1` mapping: identical Live 13 clips keep `0` in
+some projects and use `-1` in others, and Live 12 accepts both. `LB024` now
+restores the value only from a matching template clip.
 
 ## Consequences for the converter
 

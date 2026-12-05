@@ -92,6 +92,10 @@ Applied rules (changes):
 | `LB012` | 3 | Remove GroovePool clip features |
 | `LB013` | 3 | Remove project-clip features |
 | `LB014` | 1 | Map project-clip `TakeId` 0 to -1 |
+
+> Superseded: the Milestone 3 fixture set showed that `TakeId` is per-clip
+> state, not a version constant. `LB014` was removed and `LB024` restores the
+> value from a matching template. This table documents the Milestone 2 build.
 | `LB015` | 3 | Rewrite Live 13 app-resource paths |
 | `LB016` | 180 | Restore parameter ranges from the Live 12 template |
 

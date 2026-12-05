@@ -128,6 +128,41 @@ save. This may indicate that some Live 13 note-generator values are not fully
 representable in Live 12 and needs separate investigation before those
 attributes can be called volatile.
 
+## Automated verification — `03-audio` .. `07-arrangement` (2026-12-05)
+
+Each pair was converted with its matching Live 12 fixture as
+`--target-template`, then checked with `livebridge verify` and
+`livebridge compare`.
+
+| Project | Convert | Verify | Schema residuals | Volatile changes |
+| --- | --- | --- | ---: | ---: |
+| `03-audio` | PASS | PASS | 0 | 89 |
+| `04-devices` | PASS | PASS | 0 | 100 |
+| `05-plugins` | PASS | PASS | 5 | 97 |
+| `06-automation` | PASS | PASS | 1 | 92 |
+| `07-arrangement` | PASS | PASS | 0 | 101 |
+
+Residuals are limited to opaque plugin payloads, two plugin float values and
+`SamplesToAutoWarp`; no structural or semantic content difference remains.
+Reports: [03-audio](projects/03-audio.md), [04-devices](projects/04-devices.md),
+[05-plugins](projects/05-plugins.md),
+[06-automation](projects/06-automation.md),
+[07-arrangement](projects/07-arrangement.md).
+
+Rule changes in this round: added `LB017`–`LB024`, extended `LB007` to
+`GroupTrack`, removed the unsound universal `LB014` `TakeId` mapping, and
+classified `HighlightedTrackIndex` as volatile UI state.
+
+Tests: `uv run pytest -q` → **77 passed**.
+
+## Pending — manual verification of `03`..`07`
+
+1. Open each converted `_Live12.als` in Live 12.
+2. Check tracks, clips, audio playback, warp markers, devices, plugin presets,
+   automation, routing, arrangement and locators.
+3. Save a copy under a new name, reopen it and record the result.
+4. Add the result to the matching `docs/projects/*.md` report.
+
 ## Pending — automation check for `02-midi`
 
 1. Open `fixtures/live13/02-midi_Live12.als` in Live 12.
@@ -135,9 +170,3 @@ attributes can be called volatile.
 3. Confirm both envelopes and their breakpoints.
 4. Record the result here.
 
-## Pending — audio fixture
-
-No audio fixture pair is available. See
-[milestone-2-compatibility-report.md](milestone-2-compatibility-report.md) for
-the exact files required. Audio clips, sample references, warp markers,
-arrangement clips, take lanes and locators remain unverified.

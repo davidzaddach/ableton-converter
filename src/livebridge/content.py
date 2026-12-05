@@ -72,6 +72,59 @@ CONVERSION_MUTABLE_TAGS = {
     "OverwriteProtectionNumber",
 }
 
+# Tags that LB018 removes from SampleRef. They are version-specific metadata,
+# not musical content or sample identity.
+AUDIO_METADATA_TAGS = {
+    "DefaultChannelCount",
+}
+
+# Device layout that LB020/LB021 may restructure.  The device hash compares
+# semantic state, so it hoists the Live 13 MacroControls container and drops
+# macro data that has no Live 12 representation.
+DEVICE_ONLY_TAG_PREFIXES = (
+    "MacroIndicesInVisibleOrder.",
+    "MacroValueDisplayFormat.",
+    "MacroAppearance.",
+    "ForceDisplayGenericValue.",
+)
+DEVICE_IGNORED_TAGS = {
+    "ChainSelectorRelativePosition",
+    # LB023 removes default Live 13 note-dispatch settings; the rule reports
+    # the removal and blocks non-default values.
+    "NoteDispatchSettings",
+}
+DEVICE_NUMBERED_TAG_PREFIXES = (
+    "MacroControls.",
+    "MacroAnnotations.",
+    "MacroDefaults.",
+    "MacroDisplayNames.",
+    "MacroColor.",
+    "ExcludeMacroFromRandomization.",
+    "ExcludeMacroFromSnapshots.",
+)
+DEVICE_MAX_TARGET_MACROS = 16
+
+
+def _tag_number(tag: str, prefix: str) -> int | None:
+    if not tag.startswith(prefix):
+        return None
+    suffix = tag[len(prefix) :]
+    return int(suffix) if suffix.isdigit() else None
+
+
+def _ignored_device_tag(tag: str) -> bool:
+    if tag in CONVERSION_MUTABLE_TAGS:
+        return True
+    if tag in DEVICE_IGNORED_TAGS:
+        return True
+    if tag.startswith(DEVICE_ONLY_TAG_PREFIXES):
+        return True
+    for prefix in DEVICE_NUMBERED_TAG_PREFIXES:
+        number = _tag_number(tag, prefix)
+        if number is not None and number >= DEVICE_MAX_TARGET_MACROS:
+            return True
+    return False
+
 # Routing and mixer state that must survive conversion.  The paths are relative
 # to a track element; absent paths are simply omitted.
 ROUTING_PATHS = (
@@ -145,10 +198,37 @@ def _canonical(
     element: Element | None,
     path: str = "",
     ignore_tags: frozenset[str] = frozenset(),
+    device_mode: bool = False,
 ) -> dict[str, Any] | None:
     """Return an order-preserving, whitespace-insensitive representation."""
     if element is None or element.tag in ignore_tags:
         return None
+    if element.tag in AUDIO_METADATA_TAGS:
+        return None
+    if device_mode and _ignored_device_tag(element.tag):
+        return None
+    if device_mode and element.tag == "PowerMacroMappingCurve":
+        minimum = element.find("InMin")
+        maximum = element.find("InMax")
+        if minimum is not None and maximum is not None:
+            mapped_path = path.rsplit("/", 1)[0] + "/PowerMacroMappingRange"
+            return {
+                "path": mapped_path,
+                "tag": "PowerMacroMappingRange",
+                "attributes": dict(element.attrib),
+                "children": [
+                    {
+                        "path": f"{mapped_path}/Min",
+                        "tag": "Min",
+                        "attributes": dict(minimum.attrib),
+                    },
+                    {
+                        "path": f"{mapped_path}/Max",
+                        "tag": "Max",
+                        "attributes": dict(maximum.attrib),
+                    },
+                ],
+            }
     attributes = dict(element.attrib)
     # Application-bundle paths are intentionally rewritten by LB015.  Compare
     # their resource suffix instead of the installation prefix.
@@ -167,12 +247,52 @@ def _canonical(
     text = (element.text or "").strip()
     if text:
         node["text"] = text
-    children = [
-        _canonical(child, f"{path}/{child.tag}", ignore_tags)
-        for child in element
-        if isinstance(child.tag, str)
-    ]
-    children = [child for child in children if child is not None]
+    children: list[dict[str, Any]] = []
+    for child in element:
+        if not isinstance(child.tag, str):
+            continue
+        if (
+            device_mode
+            and child.tag == "MacroControls"
+            and any(
+                _tag_number(grandchild.tag, "MacroControls.") is not None
+                for grandchild in child
+            )
+        ):
+            for grandchild in child:
+                nested = _canonical(
+                    grandchild,
+                    f"{path}/{grandchild.tag}",
+                    ignore_tags,
+                    device_mode=True,
+                )
+                if nested is not None:
+                    children.append(nested)
+            continue
+        if device_mode and child.tag == "Timeable":
+            # LB022 flattens the Live 13 Timeable wrapper into ChainSelector.
+            for grandchild in child:
+                nested = _canonical(
+                    grandchild,
+                    f"{path}/{grandchild.tag}",
+                    ignore_tags,
+                    device_mode=True,
+                )
+                if nested is not None:
+                    children.append(nested)
+            continue
+        if (
+            device_mode
+            and element.tag == "ChainSelector"
+            and child.tag == "RelativePosition"
+        ):
+            # LB022 moves this to the device-level ChainSelectorRelativePosition.
+            continue
+        nested = _canonical(
+            child, f"{path}/{child.tag}", ignore_tags, device_mode
+        )
+        if nested is not None:
+            children.append(nested)
     if children:
         node["children"] = children
     return node
@@ -274,7 +394,9 @@ def _sample_references(clip: Element) -> list[dict[str, Any]]:
                     "relative_path_type": _child_value(file_ref, "RelativePathType"),
                     "file_type": _child_value(file_ref, "Type"),
                     "is_audio": f".{suffix}" in AUDIO_EXTENSIONS if suffix else False,
-                    "canonical": _canonical(sample, "SampleRef"),
+                    "canonical": _canonical(
+                        sample, "SampleRef", frozenset(AUDIO_METADATA_TAGS)
+                    ),
                 }
             )
     references.sort(key=lambda item: (item["relative_path"] or "", item["absolute_path"] or ""))
@@ -353,7 +475,10 @@ def _count_nodes(node: dict[str, Any] | None) -> int:
 
 def _state_digest(element: Element) -> tuple[str, int]:
     canonical = _canonical(
-        element, element.tag, frozenset(CONVERSION_MUTABLE_TAGS)
+        element,
+        element.tag,
+        frozenset(CONVERSION_MUTABLE_TAGS),
+        device_mode=True,
     )
     payload = json.dumps(
         canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False

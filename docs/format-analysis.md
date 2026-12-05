@@ -50,8 +50,12 @@ deliberately noisy. The comparator separates likely volatile differences
 | Area | Observed change |
 | --- | --- |
 | Parameters | `MacroMappingMode` on automatable parameters (116 in `01-empty`, 182 in `02-midi`), all `Value="0"` in the fixtures. |
-| Clips | `StepSequencer`, `MxSequencerSlot`, `MidiClipType` on project and GroovePool clips; all inactive/empty/zero in the fixtures. `TakeId` exists in both versions, but project-clip values differ (`0` in Live 13, `-1` in Live 12). |
-| Tracks | Direct-child `Pointee` on MIDI, return, main and pre-hear tracks; `SavedPlayingSlot`/`SavedPlayingOffset` on return/main/pre-hear tracks; `EffectiveFreeze=false` on return tracks. |
+| Clips | `StepSequencer`, `MxSequencerSlot`, `MidiClipType` on project and GroovePool clips; all inactive/empty/zero in the fixtures. `TakeId` exists in both versions; its value is per-clip state (`0` or `-1`), not a version constant. Live 13 audio clips also carry `AraPluginId=""`, `AraPluginName=""`, empty `AraArchive` and `AraCloneSrcPersistentId="-2147483648"`. |
+| Sample references | Live 13 `SampleRef` contains `DefaultChannelCount`; Live 12 omits it. |
+| Tracks | Direct-child `Pointee` on MIDI, return, main and pre-hear tracks; `SavedPlayingSlot`/`SavedPlayingOffset` on return/main/pre-hear/group tracks; `EffectiveFreeze=false` on return tracks. |
+| Racks | Live 13 wraps `MacroControls.0..31` in a container with 32 entries of macro metadata and adds `MacroIndicesInVisibleOrder`, `MacroValueDisplayFormat`, `MacroAppearance`; Live 12 writes 16 flat macros and `ForceDisplayGenericValue.0..15`. |
+| Instruments | Live 13 group devices wrap `ChainSelector` parameters in `Timeable` and keep `RelativePosition` inside; Live 12 flattens them, adds `MidiControllerRange` and `ChainSelectorRelativePosition`. Live 13 instrument racks add `NoteDispatchSettings`. |
+| Plugins | Live 13 plugin presets store `PowerMacroMappingCurve` (curve plus `InMin`/`InMax`); Live 12 stores `PowerMacroMappingRange` with `Min`/`Max`. |
 | Return tracks | `DeviceChain/MainSequencer` with empty clip slots; `FreezeSequencer/ClipSlotList` with eight empty slots per return track. |
 | LiveSet | `PushData`, `ShowSendsAsSliders`, `IsMacroMappingCurveEditorVisible`, `ViewStateSessionMixerDeviceSlotsSectionHeight`, `ViewStateArrangerMixerDeviceSlotsSectionHeight`, `ViewStates/SessionDeviceSlots`, `ViewStates/ArrangerMixerDeviceSlots`, empty `AraArchives`. |
 | Clip slots | 64 additional `ClipSlot` elements in `01-empty`, 64 in `02-midi`, mostly the nested wrappers of return-track sequencer slots. |
@@ -141,24 +145,36 @@ a real Live 12 representational limit and is not treated as harmless. See
 | `LB004` | `ViewStateFxSlotCount` exists only in Live 12. | Add it with the target value. |
 | `LB005` | `MacroMappingMode` exists only in Live 13; fixture values are 0. | Remove default nodes; preserve non-default values. |
 | `LB006` | Direct track `Pointee` exists only in Live 13 and is unreferenced in the fixtures. | Remove unreferenced nodes. |
-| `LB007` | `SavedPlaying*` exists on all tracks in Live 13, only on MIDI tracks in Live 12. | Remove from return/main/pre-hear tracks. |
+| `LB007` | `SavedPlaying*` exists on all tracks in Live 13, only on MIDI/audio tracks in Live 12. | Remove from return/main/pre-hear/group tracks. |
 | `LB008` | `EffectiveFreeze=false` exists only on Live 13 return tracks. | Remove false markers; preserve true. |
 | `LB009` | Live 13 return tracks have an empty `MainSequencer`; Live 12 does not. | Remove empty sequencers; preserve content. |
 | `LB010` | Live 13 return tracks have eight empty freeze slots; Live 12 does not. | Remove empty slots; preserve filled slots. |
 | `LB011` | Empty `AraArchives` exists only in Live 13. | Remove empty container; preserve non-empty. |
 | `LB012` | GroovePool clips gain `StepSequencer`, `MxSequencerSlot`, `MidiClipType`. | Remove inactive/empty nodes; preserve active data. |
 | `LB013` | Project clips gain the same feature nodes. | Remove inactive/empty nodes; preserve active data. |
-| `LB014` | Project-clip `TakeId` is `-1` in Live 12, `0` in Live 13. | Map `0` to `-1` (warning). |
+| `LB014` | **Removed.** New fixtures show `TakeId` is not a version constant. | Superseded by `LB024`. |
 | `LB015` | Application-resource paths point to different bundles. | Rewrite the bundle prefix only. |
 | `LB016` | Live 12 writes parameter range metadata that Live 13 omits. | Copy matching nodes from a Live 12 template (warning). |
+| `LB017` | All 22 audio clips in `03`..`07` carry empty per-clip ARA metadata; Live 12 has none. | Remove empty nodes; block on non-empty ARA data. |
+| `LB018` | Every Live 13 `SampleRef` has `DefaultChannelCount`; Live 12 omits it. | Remove the node; sample files and paths untouched. |
+| `LB019` | Live 13 audio clips carry the sentinel `AraCloneSrcPersistentId=-2147483648`. | Remove the sentinel; block on other values. |
+| `LB020` | Live 13 racks use 32 macros with extra metadata; Live 12 uses 16 flat macros plus `ForceDisplayGenericValue`. | Restructure; block on non-default macros 16..31. |
+| `LB021` | Plugin presets use `PowerMacroMappingCurve` in Live 13 and `PowerMacroMappingRange` in Live 12. | Convert default curves; block on non-default curves. |
+| `LB022` | Group-device `ChainSelector` is wrapped in `Timeable` and stores `RelativePosition`. | Flatten, add default MIDI range, move relative position; block on unknown children. |
+| `LB023` | Live 13 instrument racks add default `NoteDispatchSettings`; Live 12 has none. | Remove default settings; block on non-default round-robin. |
+| `LB024` | `TakeId` is per-clip state, not a version constant. | Restore from a matching template clip; preserve without a template. |
 
 ## Caveats
 
 - A structural or semantic match is not proof that Live 12 will open or
   preserve the file.
-- Third-party plugins, Max for Live devices, ARA data and active
-  step-sequencer data are not covered by the current fixtures.
-- Audio clips, sample references, warp markers, arrangement clips, take lanes
-  and locators are not covered by the current fixtures.
+- Third-party plugins and Max for Live devices are preserved byte-for-byte in
+  their opaque payloads; the `05-plugins` AU preset buffer, the Max `Blob` and
+  two plugin float parameters still differ in the last digits from the Live 12
+  re-save. These are not rewritten without evidence.
+- `SamplesToAutoWarp` differs between the `05` and `06` fixture pairs for
+  otherwise identical clips; it is warp behaviour, so conversion preserves the
+  Live 13 value instead of copying the template.
 - The target template must contain the same device/parameter layout for
-  `LB016` to restore ranges.
+  `LB016` and the same clip layout for `LB024`; mismatches are skipped. Do not
+  pass an unrelated Live 12 project as template.

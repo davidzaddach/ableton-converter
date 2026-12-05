@@ -74,6 +74,10 @@ VOLATILE_TAGS = {
     "NoteEditorFoldOutScroll",
     "NoteEditorFoldOutZoom",
     "SelectedDevice",
+    "SelectedEnvelope",
+    "LastSelectedClipEnvelopeIndex",
+    "LastSelectedTimeableIndex",
+    "HighlightedTrackIndex",
     "SavedPlayingSlot",
     "SavedPlayingOffset",
 }

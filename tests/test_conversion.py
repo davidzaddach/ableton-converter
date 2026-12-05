@@ -217,3 +217,47 @@ def test_parameter_range_rule_uses_template() -> None:
     assert len(list(source.tree.getroot().iter("MidiControllerRange"))) == len(
         list(target.tree.getroot().iter("MidiControllerRange"))
     )
+
+
+MILESTONE3_PAIRS = [
+    ("live13/03-audio.als", "live12/03-audio.als", set()),
+    ("live13/04-devices.als", "live12/04-devices.als", set()),
+    ("live13/05-plugins.als", "live12/05-plugins.als", {"SamplesToAutoWarp", "Manual", "Blob"}),
+    ("live13/06-automation.als", "live12/06-automation.als", {"Buffer"}),
+    ("live13/07-arrangement.als", "live12/07-arrangement.als", set()),
+]
+
+
+@pytest.mark.parametrize("source_name,target_name,allowed_tags", MILESTONE3_PAIRS)
+def test_milestone3_conversions_only_leave_documented_residuals(
+    source_name: str,
+    target_name: str,
+    allowed_tags: set[str],
+    tmp_path: Path,
+) -> None:
+    """Structural residuals are limited to plugin/sample state we cannot map."""
+    source = fixture(source_name)
+    target = fixture(target_name)
+    output = tmp_path / "converted.als"
+    before = sha256_file(source)
+
+    result = convert_file(
+        source,
+        ConversionOptions(
+            target_template=target,
+            output=output,
+            compare_to_template=True,
+        ),
+    )
+
+    assert result.ok
+    assert result.written
+    assert sha256_file(source) == before
+    assert result.residual is not None
+    summary = result.residual.summary
+    assert summary["added_elements"] == 0
+    assert summary["removed_elements"] == 0
+    assert summary["nesting_changes"] == 0
+    residual_tags = {change["tag"] for change in result.residual.schema_changes}
+    assert residual_tags <= allowed_tags
+
