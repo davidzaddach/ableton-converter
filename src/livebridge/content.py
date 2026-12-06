@@ -318,7 +318,10 @@ def _clip_kind(clip: Element, parents: dict[Element, Element]) -> str:
         return "groove_pool"
     if "TakeLanes" in ancestors:
         return "take_lane"
-    if "ArrangementClipsListWrapper" in ancestors:
+    # Live 12 and 13 store arrangement clips in the track's ArrangerAutomation
+    # container. The ArrangementClipsListWrapper is present but empty in the
+    # observed fixtures, so it cannot be used as the only marker.
+    if ancestors & {"ArrangerAutomation", "ArrangementClipsListWrapper"}:
         return "arrangement"
     return "session"
 
@@ -561,6 +564,9 @@ def _arrangement_clips(
             continue
         kind = _clip_kind(clip, parents)
         if kind not in {"arrangement", "take_lane"}:
+            continue
+        ancestors = {ancestor.tag for ancestor in _ancestors(clip, parents)}
+        if ancestors & NON_PROJECT_CONTAINERS:
             continue
         track = _owner_track(clip, parents)
         if track is None:

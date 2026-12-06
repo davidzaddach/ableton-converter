@@ -64,17 +64,17 @@ be removed only with explicit opt-in.
 
 | Feature | Status |
 | --- | --- |
-| MIDI notes, velocities and durations | Verified `02-midi`..`07-arrangement`; e.g. `04-devices` 24 notes, `06-automation` 8 notes |
+| MIDI notes, velocities and durations | Verified `02-midi`..`07-arrangement`; e.g. `04-devices` 48 notes, `06-automation` 16 notes |
 | MIDI clip position and loop | Verified for `02-midi`: scene 0, `0..4`, loop on |
 | Automation envelopes | Automatically verified `03`..`07` (2/2/2/7/2 envelopes); manual visual check pending |
 | Tempo / time signature | Verified: 120 BPM except `06-automation` 114 BPM; 4/4 |
 | Track names, colors, grouping | Verified for all seven pairs |
 | Device presence and state | Verified: `04-devices` 10 native devices, `05`/`06` 3 plugins + 1 Max device |
 | Routing and mixer state | Verified: 6..12 routing entries per project |
-| Arrangement clips / take lanes / locators | Verified: `03`/`07` one arrangement clip and 11 locators each |
-| Audio clips | Verified for `03`..`07` (4/1/2/2/4 session clips, sample refs present) |
+| Arrangement clips / take lanes / locators | Verified: `03-audio` 4 and `07-arrangement` 6 arrangement/take-lane clips, 11 locators each |
+| Audio clips | Verified for `03`..`07` (7/2/4/4/7 audio clips incl. arrangement and take lanes, sample refs present) |
 | Sample references | Verified for `03`..`07`; no missing samples |
-| Warp markers / warp modes | Verified: 12/3/6/6/12 markers preserved |
+| Warp markers / warp modes | Verified: 21/6/12/12/21 markers preserved |
 | Unknown XML elements | Preserved unless a documented rule changes them |
 | Element order and ids | Preserved except documented id/view-state changes |
 | Volatile classification | Audited: 0 unclassified for `01-empty`, 4 for `02-midi` |
@@ -83,7 +83,7 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass: 108 passed (`uv run pytest -q`) |
+| Unit tests | Pass: 112 passed (`uv run pytest -q`) |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |
@@ -102,4 +102,5 @@ be removed only with explicit opt-in.
 | MIDI notes and playback `02-midi` | Passed manually (user report) |
 | Automation lanes `02-midi` | **Not yet checked visually** |
 | Save/reload `02-midi` in Live 12 | Passed manually; re-save has 4 unclassified attribute changes |
-| `03-audio`..`07-arrangement` in Live 12 | **Automated only; manual open/save pending** |
+| Open `07-arrangement` and compare clips in Live 12 | Passed manually; LiveMCP reports the same session, arrangement and take-lane clips as the reference |
+| `03-audio`..`06-automation` in Live 12 | **Automated only; manual open/save pending** |

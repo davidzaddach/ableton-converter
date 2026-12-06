@@ -198,3 +198,49 @@ Results:
 3. Confirm both envelopes and their breakpoints.
 4. Record the result here.
 
+
+## 2026-12-06 — `07-arrangement` clip-loss report and snapshot coverage
+
+Reported symptom: the converted `07-arrangement_Live12.als` appeared to show
+fewer audio clips in Live 12 than the source project.
+
+Investigation:
+
+- XML: source, converted output and the Live 12 reference fixture all contain
+  the same 7 `AudioClip` elements (3 session, 3 arrangement, 1 take lane),
+  4 project `MidiClip` elements and one take lane.
+- Live 12.4.16 (LiveMCP): both the converted file and
+  `fixtures/live12/07-arrangement.als` report the same clips:
+  `pulse-4s-stereo` 0–8 and `texture-6s-stereo` 12–17, `tone-2s-mono` 4–7
+  plus the take-lane clip at 4–8. Session slots match as well.
+- The user confirmed that both files look identical in Live 12; the original
+  impression came from different viewport/scroll positions.
+- No conversion defect was found, so no `_Live12_v2.als` file was produced.
+
+Real defect found while investigating: `content._clip_kind` treated clips
+inside `ArrangerAutomation` as session clips. Because those clips have no
+`ClipSlot` index, they were dropped from the content snapshot. `verify`
+therefore reported only 4 of 7 audio clips and could not detect a lost
+arrangement clip.
+
+Fix and tests:
+
+- `_clip_kind` now classifies clips below `ArrangerAutomation` as arrangement
+  clips while keeping take-lane and GroovePool precedence.
+- `_arrangement_clips` skips clips in `FreezeSequencer`/`GroovePool`
+  containers, matching the session snapshot.
+- New regression tests cover the snapshot counts and the removal of an
+  arrangement clip; `07-arrangement` was added to the source/target equality
+  and conversion preservation pairs.
+
+Command and result:
+
+```bash
+uv run pytest -o addopts="" -q
+```
+
+`112 passed in 11.26s`
+
+Correction: the snapshot now reports 7 audio clips, 4 MIDI clips/32 notes,
+21 warp markers and 6 arrangement/take-lane clips for `07-arrangement`. The
+per-project reports and the compatibility matrix were updated accordingly.

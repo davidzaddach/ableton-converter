@@ -19,6 +19,7 @@ from .conftest import fixture
 PAIRS = [
     ("live13/01-empty.als", "live12/01-empty.als"),
     ("live13/02-midi.als", "live12/02-midi.als"),
+    ("live13/07-arrangement.als", "live12/07-arrangement.als"),
 ]
 
 
@@ -201,6 +202,60 @@ def test_missing_clip_is_reported() -> None:
     assert not verification.ok
     assert any(
         difference.key == "MidiTrack:12/scene[0]"
+        for difference in verification.differences
+    )
+
+
+def test_snapshot_counts_arrangement_and_take_lane_clips() -> None:
+    snapshot = snapshot_document(
+        read_als(fixture("live13/07-arrangement.als")).tree
+    )
+    # Three session audio clips, three arrangement audio clips and one
+    # take-lane audio clip.  Arrangement clips live in the track's
+    # ArrangerAutomation container, not in a populated
+    # ArrangementClipsListWrapper.
+    assert snapshot.audio_clip_count == 7
+    assert snapshot.midi_clip_count == 4
+    assert snapshot.midi_note_count == 32
+    assert len(snapshot.session_clips) == 5
+    assert len(snapshot.arrangement_clips) == 6
+    assert sorted(clip["kind"] for clip in snapshot.arrangement_clips) == [
+        "arrangement",
+        "arrangement",
+        "arrangement",
+        "arrangement",
+        "arrangement",
+        "take_lane",
+    ]
+
+
+def test_detects_removed_arrangement_clip() -> None:
+    document = read_als(fixture("live13/07-arrangement.als"))
+    converted = copy.deepcopy(document.tree)
+
+    track = next(
+        track
+        for track in converted.getroot().iter("AudioTrack")
+        if track.find("Name/EffectiveName") is not None
+        and track.find("Name/EffectiveName").attrib.get("Value")
+        == "Audio - stereo warp"
+    )
+    events = track.find(
+        "DeviceChain/MainSequencer/Sample/ArrangerAutomation/Events"
+    )
+    assert events is not None
+    clip = next(
+        child
+        for child in events
+        if child.find("Name") is not None
+        and child.find("Name").attrib.get("Value") == "texture-6s-stereo"
+    )
+    events.remove(clip)
+
+    verification = verify_content(document.tree, converted)
+    assert not verification.ok
+    assert any(
+        "arrangement_clips count changed from 6 to 5" in difference.message
         for difference in verification.differences
     )
 

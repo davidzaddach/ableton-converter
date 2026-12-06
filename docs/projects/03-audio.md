@@ -21,8 +21,9 @@ none missing. Source hashes were unchanged after conversion.
 
 ## Features present
 
-- 8 tracks, 8 scenes, 4 session audio clips, 12 warp markers.
-- 1 arrangement clip, 11 locators, 2 automation envelopes.
+- 8 tracks, 8 scenes, 7 audio clips (3 session, 3 arrangement, 1 take lane),
+  21 warp markers.
+- 4 arrangement/take-lane clips, 11 locators, 2 automation envelopes.
 - 2 native devices, 7 sample references, 8 routing entries.
 
 ## Conversion
@@ -96,9 +97,9 @@ Result: **PASS**
 | Tracks | 8 | 8 |
 | Scenes | 8 | 8 |
 | MIDI clips / notes | 0 / 0 | 0 / 0 |
-| Audio clips | 4 | 4 |
-| Warp markers | 12 | 12 |
-| Arrangement clips | 1 | 1 |
+| Audio clips | 7 | 7 |
+| Warp markers | 21 | 21 |
+| Arrangement clips | 4 | 4 |
 | Locators | 11 | 11 |
 | Automation envelopes | 2 | 2 |
 | Devices / plugin devices | 2 / 0 | 2 / 0 |

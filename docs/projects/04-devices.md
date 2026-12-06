@@ -19,7 +19,8 @@ Referenced audio files: two references via `../Samples/...`; none missing.
 
 ## Features present
 
-- 7 tracks, 8 scenes, 3 MIDI clips with 24 notes, 1 audio clip, 3 warp markers.
+- 7 tracks, 8 scenes, 6 MIDI clips with 48 notes, 2 audio clips, 6 warp markers,
+  4 arrangement clips.
 - 10 native devices: Eq8, Compressor2, Saturator, Reverb ×2, Delay ×2,
   DrumGroupDevice, OriginalSimpler, InstrumentGroupDevice.
 - 2 automation envelopes, 7 routing entries, 2 sample references.
@@ -96,10 +97,10 @@ Result: **PASS**
 | --- | ---: | ---: |
 | Tracks | 7 | 7 |
 | Scenes | 8 | 8 |
-| MIDI clips / notes | 3 / 24 | 3 / 24 |
-| Audio clips | 1 | 1 |
-| Warp markers | 3 | 3 |
-| Arrangement clips | 0 | 0 |
+| MIDI clips / notes | 6 / 48 | 6 / 48 |
+| Audio clips | 2 | 2 |
+| Warp markers | 6 | 6 |
+| Arrangement clips | 4 | 4 |
 | Locators | 0 | 0 |
 | Automation envelopes | 2 | 2 |
 | Devices / plugin devices | 10 / 0 | 10 / 0 |

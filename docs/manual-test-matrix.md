@@ -3,10 +3,11 @@
 Date: `2026-12-06`
 
 Status: automated checks pass for all seven fixture pairs. Manual Live 12
-verification is complete only for `01-empty` and `02-midi`; everything else is
-still **open**. This matrix separates automated evidence from actual Ableton
-compatibility. A passing test or a structural match is not proof that Live 12
-opens or preserves a project.
+verification is complete only for `01-empty` and `02-midi`; `07-arrangement`
+is partially verified (clip presence only). Everything else is still **open**.
+This matrix separates automated evidence from actual Ableton compatibility. A
+passing test or a structural match is not proof that Live 12 opens or preserves
+a project.
 
 ## How to reproduce the automated part
 
@@ -33,11 +34,11 @@ Legend: **PASS** = checked manually in Live 12, **OPEN** = not checked,
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `01-empty` | Empty project | PASS | PASS | N/A | N/A | N/A | N/A | N/A | PASS | Re-save has zero non-volatile differences. |
 | `02-midi` | MIDI clip, 8 notes, instrument | PASS | PASS | PASS | PASS | PASS | OPEN | N/A | PASS | Notes and playback verified. Automation lanes not visually checked. |
-| `03-audio` | 4 audio clips, 12 warp markers, 7 samples, arrangement clip, 11 locators | PASS | OPEN | OPEN | OPEN | OPEN (2 native) | OPEN (2) | OPEN (8) | OPEN | Check warp markers, clip gain/fades and relative samples. |
-| `04-devices` | 3 MIDI clips/24 notes, 10 native devices, racks, ChainSelector, sidechain | PASS | OPEN | OPEN | OPEN | OPEN (10 native) | OPEN (2) | OPEN (7) | OPEN | Check Drum/Instrument racks, macros 1–16, chain selection and sidechain. |
+| `03-audio` | 7 audio clips, 21 warp markers, 7 samples, 4 arrangement clips, 11 locators | PASS | OPEN | OPEN | OPEN | OPEN (2 native) | OPEN (2) | OPEN (8) | OPEN | Check warp markers, clip gain/fades and relative samples. |
+| `04-devices` | 6 MIDI clips/48 notes, 10 native devices, racks, ChainSelector, sidechain | PASS | OPEN | OPEN | OPEN | OPEN (10 native) | OPEN (2) | OPEN (7) | OPEN | Check Drum/Instrument racks, macros 1–16, chain selection and sidechain. |
 | `05-plugins` | VST3 Massive X, VST3 UADx, AU Little AlterBoy, Max device | PASS | OPEN | OPEN | OPEN | OPEN (3 plugins + 1 Max) | OPEN (2) | OPEN (6) | OPEN | Plugins must be installed. Verify preset state and the `SamplesToAutoWarp` clips. |
 | `06-automation` | 7 automation envelopes, AU/VST3/Max devices | PASS | OPEN | OPEN | OPEN | OPEN (3 plugins + 1 Max) | OPEN (7) | OPEN (6) | OPEN | Visually compare all seven envelopes; check Little AlterBoy preset. |
-| `07-arrangement` | 2 MIDI/4 audio clips, take lane, arrangement clip, 11 locators, 12 warp markers | PASS | OPEN | OPEN | OPEN | OPEN (4 native) | OPEN (2) | OPEN (12) | OPEN | Check take lane/comp result, locators and arrangement playback. |
+| `07-arrangement` | 4 MIDI/7 audio clips, take lane, 6 arrangement clips, 11 locators, 21 warp markers | PASS | PASS | OPEN | PASS | OPEN (4 native) | OPEN (2) | OPEN (12) | OPEN | Converted file and Live 12 reference show identical clips; LiveMCP confirms 3 session + 3 arrangement + 1 take-lane audio clip. Playback/warp/automation/routing pending. |
 
 ## Manual checklist per project
 

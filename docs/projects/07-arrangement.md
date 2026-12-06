@@ -1,8 +1,9 @@
 # Compatibility report — `07-arrangement`
 
-Date: `2026-12-05`
+Date: `2026-12-06` (manual clip check and snapshot fix); fixtures captured
+`2026-12-03`.
 
-Status: `automated only`
+Status: `automated + partial manual`
 
 This report records evidence for one real project pair. A structural or
 semantic match is not a compatibility proof. Manual Ableton verification is
@@ -19,8 +20,9 @@ Referenced audio files: seven references via `../Samples/...`; none missing.
 
 ## Features present
 
-- 12 tracks, 8 scenes, 2 MIDI clips with 16 notes, 4 audio clips.
-- 1 arrangement clip, 11 locators, 12 warp markers.
+- 12 tracks, 8 scenes, 4 MIDI clips with 32 notes, 7 audio clips
+  (3 session, 3 arrangement, 1 take lane), 21 warp markers.
+- 6 arrangement/take-lane clips, 11 locators.
 - 4 native devices, 2 automation envelopes, 12 routing entries, 7 sample
   references.
 
@@ -95,10 +97,10 @@ Result: **PASS**
 | --- | ---: | ---: |
 | Tracks | 12 | 12 |
 | Scenes | 8 | 8 |
-| MIDI clips / notes | 2 / 16 | 2 / 16 |
-| Audio clips | 4 | 4 |
-| Warp markers | 12 | 12 |
-| Arrangement clips | 1 | 1 |
+| MIDI clips / notes | 4 / 32 | 4 / 32 |
+| Audio clips | 7 | 7 |
+| Warp markers | 21 | 21 |
+| Arrangement clips | 6 | 6 |
 | Locators | 11 | 11 |
 | Automation envelopes | 2 | 2 |
 | Devices / plugin devices | 4 / 0 | 4 / 0 |
@@ -110,8 +112,8 @@ Result: **PASS**
 
 | Check | Result |
 | --- | --- |
-| Opens without error or repair prompt | NOT CHECKED |
-| Tracks and clips present | NOT CHECKED |
+| Opens without error or repair prompt | PASS |
+| Tracks and clips present | PASS |
 | Audio playback | NOT CHECKED |
 | Warp markers and warp mode | NOT CHECKED |
 | Device parameters | NOT CHECKED |
@@ -120,9 +122,30 @@ Result: **PASS**
 | Routing | NOT CHECKED |
 | Save and reopen | NOT CHECKED |
 
-Notes: check that the arrangement clip sits at the same timeline position,
-that all 11 locators are present and that the group track still groups its
-children.
+Notes: the converted file and `fixtures/live12/07-arrangement.als` were opened
+side by side in Live 12.4.16 and show the same clips. LiveMCP confirmed the
+loaded converted file reports 3 session audio clips, 3 arrangement audio clips
+and 1 take-lane audio clip (`tone-2s-mono`, 4–8). `pulse-4s-stereo` sits at
+0–8, `texture-6s-stereo` at 12–17 and the arrangement `tone-2s-mono` clip at
+4–7. An initial report of "fewer audio clips" was traced to different
+viewport/scroll positions, not to missing project data.
+
+## Content snapshot coverage fix (2026-12-06)
+
+`content._clip_kind` only classified clips inside `ArrangementClipsListWrapper`
+as arrangement clips. All observed Live 12/13 files keep arrangement clips in
+`MainSequencer/Sample/ArrangerAutomation/Events` (audio) and
+`MainSequencer/ClipTimeable/ArrangerAutomation/Events` (MIDI); the wrapper is
+present but empty. Those clips were classified as session clips without a
+`ClipSlot` index and silently dropped, so `verify` counted 4 instead of 7 audio
+clips for `07-arrangement` and could not detect a lost arrangement clip.
+
+Fix: classify clips by the `ArrangerAutomation` ancestor as well, keep take
+lanes and GroovePool precedence, and skip non-project containers in
+`_arrangement_clips`. Regression tests:
+`tests/test_content.py::test_snapshot_counts_arrangement_and_take_lane_clips`,
+`::test_detects_removed_arrangement_clip`, plus the `07-arrangement` pair in the
+source/target equality and conversion preservation tests.
 
 ## Live 12 re-save comparison
 
@@ -130,11 +153,16 @@ Saved copy: NOT CHECKED
 
 ## Open issues
 
-- Manual verification of arrangement position, locators and group-track
-  fan-out is pending.
+- Manual verification of playback, warp markers, device parameters,
+  automation, routing, arrangement position, locators and group-track fan-out
+  is pending.
+- The re-saved file comparison remains unchecked.
+- Snapshot counts in older reports were corrected on 2026-12-06; the numbers
+  in this report now include arrangement and take-lane clips.
 
 ## Missing evidence
 
-- Manual Live 12 verification.
-- A fixture with take lanes that are actually populated, to validate `TakeId`
-  and take-lane handling beyond the current empty lanes.
+- Manual verification of playback, warp/device/automation/routing state and a
+  Live 12 save/reopen cycle.
+- A fixture with several populated take lanes and edited comps, to validate
+  `TakeId` handling beyond the single take lane in this project.

@@ -19,7 +19,8 @@ Referenced audio files: four references via `../Samples/...`; none missing.
 
 ## Features present
 
-- 6 tracks, 8 scenes, 1 MIDI clip with 8 notes, 2 audio clips, 6 warp markers.
+- 6 tracks, 8 scenes, 2 MIDI clips with 16 notes, 4 audio clips, 12 warp
+  markers, 3 arrangement clips.
 - AU Little AlterBoy, VST3 Massive X, VST3 UADx Brigade Chorus and one Max for
   Live `MxDeviceAudioEffect`; 3 input plugin slots.
 - 2 automation envelopes, 6 routing entries, 4 sample references.
@@ -109,10 +110,10 @@ Result: **PASS**
 | --- | ---: | ---: |
 | Tracks | 6 | 6 |
 | Scenes | 8 | 8 |
-| MIDI clips / notes | 1 / 8 | 1 / 8 |
-| Audio clips | 2 | 2 |
-| Warp markers | 6 | 6 |
-| Arrangement clips | 0 | 0 |
+| MIDI clips / notes | 2 / 16 | 2 / 16 |
+| Audio clips | 4 | 4 |
+| Warp markers | 12 | 12 |
+| Arrangement clips | 3 | 3 |
 | Locators | 0 | 0 |
 | Automation envelopes | 2 | 2 |
 | Devices / plugin devices | 6 / 3 | 6 / 3 |
