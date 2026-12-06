@@ -991,13 +991,50 @@ def _absolute_index_path(element: Element, parents: dict[Element, Element]) -> s
     return "/".join(reversed(parts))
 
 
+def _owner_signature(owner: Element) -> str:
+    """Stable identity of a parameter owner.
+
+    The absolute index path alone can point at a different device when a
+    generic Live 12 template is supplied.  Including the device type, id and
+    plugin identifiers prevents parameter metadata from being copied across
+    unrelated devices.
+    """
+    parts = [owner.tag]
+    device_id = owner.find("DeviceId")
+    if device_id is not None:
+        identity = device_id.attrib.get("Name") or device_id.attrib.get("Value")
+        if identity:
+            parts.append(f"DeviceId={identity}")
+    user_name = owner.find("UserName")
+    if user_name is not None:
+        parts.append(f"UserName={user_name.attrib.get('Value', '')}")
+    for info_tag in ("Vst3PluginInfo", "VstPluginInfo", "AuPluginInfo"):
+        info = owner.find(f"PluginDesc/{info_tag}")
+        if info is None:
+            continue
+        name = _value(info.find("Name"))
+        if name:
+            parts.append(f"PluginName={name}")
+        uid = info.find("Uid")
+        if uid is not None:
+            fields = "|".join(
+                f"{child.tag}={child.attrib.get('Value', '')}"
+                for child in uid
+                if child.tag.startswith("Fields.")
+            )
+            if fields:
+                parts.append(f"PluginUid={fields}")
+    return "|".join(parts)
+
+
 def _parameter_key(
     parameter: Element, child_tag: str, parents: dict[Element, Element]
-) -> tuple[str, str, str, str]:
+) -> tuple[str, str, str, str, str]:
     owner = _owner_element(parameter, parents)
     return (
         _absolute_index_path(owner, parents),
         _relative_index_path(parameter, owner, parents),
+        _owner_signature(owner),
         parameter.tag,
         child_tag,
     )
@@ -1790,28 +1827,79 @@ class ClipTakeMetadataRule(ConversionRule):
             if element.tag in self.CLIP_TAGS
         ]
 
+    @staticmethod
+    def _value(element: Element | None) -> str | None:
+        return element.attrib.get("Value") if element is not None else None
+
+    def _clip_signature(self, clip: Element) -> tuple:
+        """Identity that must match before per-clip template data is copied.
+
+        TakeId is intentionally excluded: it is the value being restored.
+        SamplesToAutoWarp is excluded because the rule leaves it untouched.
+        The remaining fields describe the clip itself, so a generic Live 12
+        template without the same clips cannot donate take metadata.
+        """
+        loop = clip.find("Loop")
+        note_count = len(list(clip.iter("MidiNoteEvent")))
+        sample_paths = tuple(
+            sorted(
+                self._value(sample.find("FileRef/RelativePath"))
+                or self._value(sample.find("FileRef/Path"))
+                or ""
+                for sample in clip.iter("SampleRef")
+            )
+        )
+        return (
+            clip.tag,
+            self._value(clip.find("Name")) or "",
+            clip.attrib.get("Time"),
+            self._value(clip.find("CurrentStart")),
+            self._value(clip.find("CurrentEnd")),
+            self._value(loop.find("LoopStart")) if loop is not None else None,
+            self._value(loop.find("LoopEnd")) if loop is not None else None,
+            self._value(loop.find("LoopOn")) if loop is not None else None,
+            note_count,
+            sample_paths,
+        )
+
+    def _track_signature(self, track: Element) -> tuple[str, str]:
+        return (track.tag, self._value(track.find("Name")) or "")
+
     def _pairs(
         self, context: RuleContext
     ) -> list[tuple[Element, Element]]:
+        """Pair clips only when the whole project layout corresponds.
+
+        A generic Live 12 template is allowed, but per-clip take state is
+        project-specific.  If tracks, track names, clip counts or clip
+        identities differ, no take metadata is copied at all.
+        """
         if context.target_template is None:
             return []
         source_tracks = self._tracks(context.root)
         template_tracks = self._tracks(context.target_template.getroot())
+        if len(source_tracks) != len(template_tracks):
+            return []
         pairs: list[tuple[Element, Element]] = []
         for source_track, template_track in zip(
             source_tracks, template_tracks
         ):
-            if source_track.tag != template_track.tag:
-                continue
+            if self._track_signature(source_track) != self._track_signature(
+                template_track
+            ):
+                return []
             source_clips = self._clips(source_track)
             template_clips = self._clips(template_track)
             if len(source_clips) != len(template_clips):
-                continue
+                return []
             for source_clip, template_clip in zip(
                 source_clips, template_clips
             ):
-                if source_clip.tag == template_clip.tag:
-                    pairs.append((source_clip, template_clip))
+                if self._clip_signature(source_clip) != self._clip_signature(
+                    template_clip
+                ):
+                    return []
+                pairs.append((source_clip, template_clip))
         return pairs
 
     def _restorable(
@@ -1834,13 +1922,19 @@ class ClipTakeMetadataRule(ConversionRule):
         if context.target_template is None:
             return RuleAssessment(self.id)
         restorable = self._restorable(context)
+        details = [
+            f"{len(restorable)} clip metadata values restorable from the template"
+        ]
+        if not self._pairs(context):
+            details.append(
+                "Template track/clip layout does not correspond; no per-clip "
+                "metadata is copied."
+            )
         return RuleAssessment(
             rule_id=self.id,
             applicable=len(restorable),
             effective_risk=Risk.WARNING,
-            details=[
-                f"{len(restorable)} clip metadata values restorable from the template"
-            ],
+            details=details,
         )
 
     def apply(self, context: RuleContext) -> RuleOutcome:
@@ -1883,11 +1977,11 @@ class ParameterRangeRestoreRule(ConversionRule):
 
     def _template_children(
         self, context: RuleContext
-    ) -> dict[tuple[str, str, str, str], Element]:
+    ) -> dict[tuple[str, str, str, str, str], Element]:
         if context.target_template is None:
             return {}
         parents = _parents(context.target_template.getroot())
-        result: dict[tuple[str, str, str, str], Element] = {}
+        result: dict[tuple[str, str, str, str, str], Element] = {}
         for parameter in context.target_template.getroot().iter():
             for child in parameter:
                 if child.tag in {"MidiControllerRange", "MidiCCOnOffThresholds"}:
@@ -1901,23 +1995,25 @@ class ParameterRangeRestoreRule(ConversionRule):
         if not template:
             return []
         parents = _parents(context.root)
-        present = {
-            _parameter_key(parameter, child.tag, parents)
-            for parameter in context.root.iter()
-            for child in parameter
-            if child.tag in {"MidiControllerRange", "MidiCCOnOffThresholds"}
-        }
+        parameter_tags = {key[3] for key in template}
+        by_key: dict[tuple[str, tuple[str, str, str, str, str]], Element] = {}
+        present: set[tuple[str, str, str, str, str]] = set()
+        for parameter in context.root.iter():
+            if parameter.tag not in parameter_tags:
+                continue
+            for child_tag in ("MidiControllerRange", "MidiCCOnOffThresholds"):
+                key = _parameter_key(parameter, child_tag, parents)
+                by_key[(parameter.tag, key)] = parameter
+                if parameter.find(child_tag) is not None:
+                    present.add(key)
         missing: list[tuple[Element, Element]] = []
         for key, template_child in template.items():
             if key in present:
                 continue
-            owner_path, relative_path, parameter_tag, child_tag = key
-            for parameter in context.root.iter(parameter_tag):
-                if _parameter_key(parameter, child_tag, parents) != key:
-                    continue
-                if parameter.find(child_tag) is None:
-                    missing.append((parameter, template_child))
-                break
+            parameter_tag, child_tag = key[3], key[4]
+            parameter = by_key.get((parameter_tag, key))
+            if parameter is not None and parameter.find(child_tag) is None:
+                missing.append((parameter, template_child))
         return missing
 
     def assess(self, context: RuleContext) -> RuleAssessment:

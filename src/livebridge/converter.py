@@ -27,6 +27,7 @@ from .content import ContentVerification, verify_content
 from .rules.base import RuleContext, RuleOutcome, TargetProfile
 from .rules.live13_to_live12 import DEFAULT_TARGET_PROFILE
 from .rules.registry import get_rule_set
+from .residuals import classify_comparison
 from .validator import ValidationCheck, ValidationResult, validate_conversion
 
 VALID_MODES = ("strict", "best-effort", "lossy")
@@ -115,6 +116,9 @@ class ConversionResult:
             "validation": self.validation.as_dict(),
             "content": self.content.as_dict(),
             "residual": self.residual.as_dict() if self.residual else None,
+            "residual_classification": classify_comparison(
+                self.residual
+            ).as_dict(),
             "warnings": self.warnings,
         }
 
@@ -220,18 +224,16 @@ def convert_document(
     analysis = analyze_document(
         document, profile, target_template=template_tree
     )
-    blocking = [
-        assessment
-        for assessment in analysis.rule_assessments
-        if assessment.get("blocking")
+    blocking_reasons = [
+        f"{issue.rule_id}: {issue.message}"
+        if issue.rule_id
+        else f"{issue.category}: {issue.message}"
+        for issue in analysis.errors
     ]
-    if options.mode == "strict" and blocking:
-        details = "; ".join(
-            f"{item['rule_id']}: {'; '.join(item['unresolved'])}"
-            for item in blocking
-        )
+    if options.mode == "strict" and blocking_reasons:
         raise ConversionBlockedError(
-            "Strict conversion refused because data would be lost: " + details,
+            "Strict conversion refused because data would be lost: "
+            + "; ".join(blocking_reasons),
             analysis=analysis,
         )
 

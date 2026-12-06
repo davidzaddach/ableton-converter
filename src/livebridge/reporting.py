@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from .converter import ConversionResult
+from .residuals import (
+    classify_comparison,
+    format_residual_classification_markdown,
+)
 
 
 def _rule_lines(result: ConversionResult) -> list[str]:
@@ -158,6 +162,14 @@ def format_conversion_markdown(result: ConversionResult) -> str:
 
     lines += ["", "## Residual differences vs target template", ""]
     lines += _residual_lines(result)
+
+    if result.residual is not None:
+        lines += [
+            "",
+            format_residual_classification_markdown(
+                classify_comparison(result.residual)
+            ),
+        ]
 
     lines += [
         "",

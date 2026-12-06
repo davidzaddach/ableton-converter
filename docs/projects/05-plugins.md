@@ -79,15 +79,22 @@ Comparison of converted file against the Live 12 target:
 | Non-volatile schema changes | 5 |
 | Volatile attribute changes | 97 |
 
-Remaining schema-level residuals:
+Remaining schema-level residuals and their classification:
 
-- `SamplesToAutoWarp` ×2: the Live 12 target has `1`, the Live 13 source has
-  `0`. This is clip warp behaviour, so the source value is preserved.
-- `Manual` ×2 on `PluginFloatParameter`: last-digit float differences
-  (`0.3000000119` vs `0.299987793`).
-- `Blob` ×1: opaque Max for Live device payload text differs.
+- `SamplesToAutoWarp` ×2 → **real parameter change**. The Live 12 target has
+  `1`, the Live 13 source has `0`. This changes clip warp behaviour, so the
+  source value is preserved.
+- `Manual` ×2 on `PluginFloatParameter` → **rounding** (medium confidence).
+  The differences are `0.299987793` vs `0.3000000119` (1.22e-5) and
+  `0.6999816895` vs `0.6999999881` (1.83e-5), both below the documented
+  `1e-4` tolerance. The musical impact is unverified and the values are not
+  rewritten.
+- `Blob` ×1 → **harmless serialization** (high confidence). The decoded Max
+  for Live JSON payloads are semantically equal; only the number formatting
+  `1` vs `1.0` differs.
 
-None of these are rewritten without evidence.
+None of these are rewritten without evidence. The dry-run report classifies
+them automatically; see `docs/milestone-4-plan.md`.
 
 ## Semantic verification
 
@@ -138,6 +145,8 @@ Saved copy: NOT CHECKED
 
 - Plugin preset payloads (`Blob`, AU/VST state, float precision) are not
   rewritten; verify that each plugin restores its preset.
+- The two `Manual` float deltas are classified as rounding below `1e-4`, but
+  their musical impact is unverified.
 - `SamplesToAutoWarp` differs from the target fixture for two clips; confirm
   warp behaviour after opening.
 

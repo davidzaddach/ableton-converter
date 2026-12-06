@@ -28,6 +28,12 @@ from .converter import (
     ConversionOptions,
     ConversionValidationError,
     convert_file,
+    resolve_target_profile,
+)
+from .diagnostics import (
+    build_dry_run_report,
+    default_report_base,
+    write_dry_run_report,
 )
 from .inspector import format_inspection, inspect_document
 from .reporting import (
@@ -117,6 +123,89 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         )
         print(f"Wrote {destination}", file=sys.stderr)
     return 0 if analysis.strict_ready else 2
+
+
+def _cmd_dry_run(args: argparse.Namespace) -> int:
+    if args.mode == "lossy" and not args.allow_lossy:
+        print(
+            "Refusing lossy mode without --allow-lossy. Lossy conversion can "
+            "remove project data.",
+            file=sys.stderr,
+        )
+        return 2
+
+    document = read_als(args.file)
+    template = read_als(args.target_template) if args.target_template else None
+    if template is not None and template.version.family != 12:
+        print(
+            "Target template must be a Live 12 project; got family "
+            f"{template.version.family!r}",
+            file=sys.stderr,
+        )
+        return 1
+
+    profile = resolve_target_profile(document, template)
+    analysis = analyze_document(
+        document, profile, target_template=template.tree if template else None
+    )
+    conversion = None
+    blocked = False
+    block_reason: str | None = None
+
+    if args.mode == "strict" and not analysis.strict_ready:
+        blocked = True
+        block_reason = "; ".join(
+            f"{issue.rule_id}: {issue.message}"
+            if issue.rule_id
+            else f"{issue.category}: {issue.message}"
+            for issue in analysis.errors
+        )
+    else:
+        options = ConversionOptions(
+            mode=args.mode,
+            target_template=Path(args.target_template)
+            if args.target_template
+            else None,
+            dry_run=True,
+            compare_to_template=not args.no_template_compare,
+        )
+        try:
+            conversion = convert_file(args.file, options)
+        except ConversionBlockedError as exc:
+            blocked = True
+            block_reason = str(exc)
+            if exc.analysis is not None:
+                analysis = exc.analysis
+        except ConversionValidationError as exc:
+            print(f"Validation failed: {exc}", file=sys.stderr)
+            return 3
+
+    report = build_dry_run_report(
+        str(Path(args.file)),
+        args.mode,
+        analysis,
+        template=str(Path(args.target_template)) if args.target_template else None,
+        conversion=conversion,
+        blocked=blocked,
+        block_reason=block_reason,
+    )
+
+    if args.json:
+        _print_markdown(
+            json.dumps(report.as_dict(), indent=2, ensure_ascii=False)
+        )
+    else:
+        _print_markdown(report.markdown())
+
+    if not args.no_report:
+        base = Path(args.report) if args.report else default_report_base(args.file)
+        json_path, markdown_path = write_dry_run_report(report, base)
+        print(f"Wrote {json_path}", file=sys.stderr)
+        print(f"Wrote {markdown_path}", file=sys.stderr)
+
+    if not report.ok:
+        return 2
+    return 0
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -271,6 +360,52 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_parser.add_argument("--json", action="store_true", help="Print JSON")
     analyze_parser.add_argument("--output", help="Write the JSON analysis to a file")
     analyze_parser.set_defaults(func=_cmd_analyze)
+
+    dry_run_parser = subparsers.add_parser(
+        "dry-run",
+        help=(
+            "Analyze an arbitrary Live 13 project and write an incompatibility "
+            "report without creating an .als file"
+        ),
+    )
+    dry_run_parser.add_argument("file", help="Path to a Live 13 .als file")
+    dry_run_parser.add_argument(
+        "--target-template",
+        help=(
+            "Optional Live 12 project used for target metadata and parameter "
+            "ranges. It does not need to correspond to the source project."
+        ),
+    )
+    dry_run_parser.add_argument(
+        "--mode",
+        choices=("strict", "best-effort", "lossy"),
+        default="strict",
+        help="Conversion policy to assess (default: strict)",
+    )
+    dry_run_parser.add_argument(
+        "--allow-lossy",
+        action="store_true",
+        help="Required to use --mode lossy",
+    )
+    dry_run_parser.add_argument(
+        "--report",
+        help=(
+            "Base path for the JSON and Markdown report. Defaults to "
+            "<source>.livebridge-report next to the original .als file."
+        ),
+    )
+    dry_run_parser.add_argument(
+        "--no-report",
+        action="store_true",
+        help="Print the report but do not write report files",
+    )
+    dry_run_parser.add_argument(
+        "--no-template-compare",
+        action="store_true",
+        help="Do not compare the in-memory result against the target template",
+    )
+    dry_run_parser.add_argument("--json", action="store_true", help="Print JSON")
+    dry_run_parser.set_defaults(func=_cmd_dry_run)
 
     verify_parser = subparsers.add_parser(
         "verify", help="Verify that musical content survived conversion"

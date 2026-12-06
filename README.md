@@ -5,13 +5,13 @@ Beta projects (`.als`) into files targeting Ableton Live 12. It preserves
 unknown XML elements, ordering, identifiers and references by default, and it
 refuses to make silent data-loss decisions.
 
-> **Status: partially verified.** The converted empty and MIDI projects were
-> opened, saved and reopened manually in Ableton Live 12. MIDI notes, the
-> instrument and playback worked; automation is present in the file but was
-> not checked visually. LiveBridge cannot prove Ableton compatibility. Only a
-> manual open/save/compare cycle in the target Live version can do that.
-> Audio, warp markers, external plugins and arrangement features are not yet
-> covered by fixtures.
+> **Status: partially verified.** The converted `01-empty` and `02-midi`
+> projects were opened, saved and reopened manually in Ableton Live 12. All
+> seven fixture pairs (`01`..`07`) convert and pass semantic verification.
+> Audio, native devices, external plugins, automation and arrangement are
+> covered by automated tests only; manual Live 12 checks are still pending.
+> LiveBridge cannot prove Ableton compatibility. Only a manual open/save/
+> compare cycle in the target Live version can do that.
 
 ## Safety guarantees
 
@@ -74,7 +74,18 @@ uv run livebridge audit-volatile \
   "fixtures/live13/02-midi_Live12neu Project/02-midi_Live12neu.als"
 ```
 
-Dry-run a conversion:
+Dry-run an arbitrary project and write an incompatibility report next to the
+source (no `.als` file is created):
+
+```bash
+uv run livebridge dry-run fixtures/live13/05-plugins.als \
+  --target-template fixtures/live12/05-plugins.als
+```
+
+This writes `fixtures/live13/05-plugins.livebridge-report.json` and `.md`.
+Use `--report BASE` for another location and `--no-report` to print only.
+
+Dry-run a conversion with the full conversion report:
 
 ```bash
 uv run livebridge convert fixtures/live13/01-empty.als \
@@ -103,9 +114,12 @@ cannot reconstruct those nodes. `--target-template` supplies a local Live 12
 reference project; matching parameter metadata is copied structurally. The
 source project's content is never copied from the template.
 
-This matching uses device/owner paths and parameter positions. A template from
-a project with a different track/device layout will restore fewer nodes and
-produce a warning; it will not invent values.
+The template does not have to be a Live 12 save of the same project. Parameter
+metadata is matched by device type, device/plugin identity and parameter
+position. Per-clip `TakeId` restoration (`LB024`) is stricter: it requires the
+whole track and clip layout to correspond, so a generic template cannot donate
+project-specific take state. A template with a different layout restores fewer
+nodes and reports that; it never invents values.
 
 ## Modes
 
@@ -121,6 +135,8 @@ produce a warning; it will not invent values.
 livebridge inspect FILE [--json] [--output PATH]
 livebridge compare LEFT RIGHT [--json] [--output PATH] [--xml-diff PATH]
 livebridge analyze FILE [--target-template FILE] [--json] [--output PATH]
+livebridge dry-run FILE [--target-template FILE] [--mode MODE]
+                        [--report BASE] [--no-report] [--json]
 livebridge verify SOURCE CONVERTED [--json] [--output PATH]
 livebridge audit-volatile LEFT RIGHT [--json] [--output PATH]
 livebridge rules [--json]
@@ -134,44 +150,53 @@ without opt-in, `3` validation failure.
 
 ## Evidence and limitations
 
-The implemented rules are based only on these real fixtures:
+The implemented rules are based only on these real fixture pairs:
 
-- `fixtures/live12/01-empty.als` and `fixtures/live13/01-empty.als`
-- `fixtures/live12/02-midi.als` and `fixtures/live13/02-midi.als`
+- `fixtures/live13/01-empty.als` / `fixtures/live12/01-empty.als`
+- `fixtures/live13/02-midi.als` / `fixtures/live12/02-midi.als`
+- `fixtures/live13/03-audio.als` / `fixtures/live12/03-audio.als`
+- `fixtures/live13/04-devices.als` / `fixtures/live12/04-devices.als`
+- `fixtures/live13/05-plugins.als` / `fixtures/live12/05-plugins.als`
+- `fixtures/live13/06-automation.als` / `fixtures/live12/06-automation.als`
+- `fixtures/live13/07-arrangement.als` / `fixtures/live12/07-arrangement.als`
 
 Live 12 fixtures were written by Ableton Live 12.4.16
 (`MinorVersion=12.0_12402`, `SchemaChangeCount=5`); Live 13 fixtures by
 Ableton Live 13.0b28 (`MinorVersion=13.0_13014`, `SchemaChangeCount=1`).
 
-With the corresponding target template, both fixture conversions currently
-produce **zero non-volatile structural differences** against the target file.
-Semantic verification also confirms identical tempo, tracks, scenes, MIDI
-clips/notes, velocities, automation, arrangement, sample references and warp
-state. That is a data-preservation result, not a compatibility proof.
+With the corresponding target template, all seven conversions pass semantic
+content verification (tempo, tracks, scenes, MIDI notes, automation,
+arrangement, sample references, warp state, device and routing state). `01`,
+`02`, `03`, `04` and `07` also have zero non-volatile structural differences
+against their target.
 
-No audio fixture is currently available, so audio clips, warp markers and real
-sample references remain **unverified**. The same applies to arrangement
-clips, take lanes and locators, which the current MIDI fixture does not
-contain. Third-party plugins, Max for Live devices, ARA data and active
-step-sequencer data also remain unverified.
+`05-plugins` leaves five classified residuals: two real `SamplesToAutoWarp`
+differences, two `Manual` float deltas below `1e-4` (rounding, impact
+unverified) and one semantically equal Max for Live `Blob` payload.
+`06-automation` leaves one opaque AU preset `Buffer` payload classified as a
+plugin state change. Opaque plugin data is preserved, never rewritten.
 
-See [docs/format-analysis.md](docs/format-analysis.md) and
-[docs/compatibility-matrix.md](docs/compatibility-matrix.md) for details.
+That is a data-preservation result, not a compatibility proof. Manual Live 12
+verification is recorded in
+[docs/manual-test-matrix.md](docs/manual-test-matrix.md). The real fixtures do
+not contain an actual Melodyne/ARA edit, a multi-take comp result or active
+Live 13 step-sequencer data; those paths are covered by injected-feature tests.
+
+See [docs/format-analysis.md](docs/format-analysis.md),
+[docs/compatibility-matrix.md](docs/compatibility-matrix.md) and
+[docs/milestone-4-plan.md](docs/milestone-4-plan.md) for details.
 
 ## Manual verification
 
-The converted empty project was verified manually in Ableton Live 12: it
-opened, saved and reopened without errors. A structural comparison of the
-Live 12 re-save against the converted file shows zero non-volatile differences.
+The converted `01-empty` project opened, saved and reopened in Ableton Live 12
+without errors; a re-save comparison shows zero non-volatile differences. For
+`02-midi`, Live 12 opened the file, all notes and playback worked, and saving
+and reopening succeeded. Its automation lanes have not been checked visually.
 
-The MIDI project still requires the same manual cycle:
-
-1. Open `fixtures/live13/02-midi_Live12.als` in Ableton Live 12.
-2. Confirm it loads without repair/upgrade prompts.
-3. Check the clip, four notes (C4/E4/G4/C5), velocities, tempo 120, 4/4,
-   devices and automation.
-4. Save a copy under a new name and compare it with the original project.
-5. Record the result. Until then the MIDI conversion is unverified.
+The audio, device, plugin, automation and arrangement projects (`03`..`07`)
+are automated-only. The complete checklist is in
+[docs/manual-test-matrix.md](docs/manual-test-matrix.md). Until those checks
+are recorded, no compatibility claim is made for those projects.
 
 ## Tests
 
@@ -193,6 +218,8 @@ src/livebridge/
   content.py           semantic preservation check
   volatility.py        open/save volatile attribute audit
   analyzer.py          feature and risk analysis
+  diagnostics.py       read-only dry-run incompatibility report
+  residuals.py         residual classification for plugin/float mismatches
   converter.py         orchestration and safety policy
   validator.py         post-conversion invariants
   reporting.py         JSON/Markdown reports

@@ -46,6 +46,23 @@
 - [ ] Investigate `Pattern` / `PatternLength` after Live 12 re-save.
 - [ ] Manually open, save and reopen each converted project in Live 12.
 
+## Milestone 4 — production readiness
+
+- [x] Classify the five `05-plugins` and one `06-automation` residuals
+      (serializer, rounding, real parameter change, plugin state change).
+- [x] Decode opaque `Blob`/`Buffer` payloads read-only; never rewrite them.
+- [x] Make `LB024` require a corresponding whole-project clip layout so a
+      generic Live 12 template cannot donate per-clip `TakeId` state.
+- [x] Key `LB016` parameter ranges by device/plugin identity.
+- [x] Block strict conversion on every analyzer error.
+- [x] Add `livebridge dry-run` with JSON/Markdown report next to the source.
+- [x] Add regression tests for ARA, Melodyne-like ARA, macros 17–32, macro
+      mappings, ChainSelector, take lanes/comping, sidechain, VST3/AU state,
+      external and relative samples, automation and warp markers.
+- [x] Add `docs/manual-test-matrix.md` for all fixtures.
+- [ ] Manually verify `03`..`07` in Live 12 and record the result.
+- [ ] Visually check the `02-midi` automation lanes.
+
 ## Next steps after manual verification
 
 - [ ] Test a project with audio clips, sample references and warp markers.

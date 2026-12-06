@@ -26,6 +26,7 @@ fixtures/
 reports/
 *.report.json
 *.report.md
+*.livebridge-report.*
 
 # OS
 .DS_Store

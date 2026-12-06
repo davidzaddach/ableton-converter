@@ -153,7 +153,35 @@ Rule changes in this round: added `LB017`–`LB024`, extended `LB007` to
 `GroupTrack`, removed the unsound universal `LB014` `TakeId` mapping, and
 classified `HighlightedTrackIndex` as volatile UI state.
 
-Tests: `uv run pytest -q` → **77 passed**.
+Tests: `uv run pytest -q` → **108 passed** (77 previous + 31 Milestone 4).
+
+## 2026-12-06 — Milestone 4 dry-run and residual audit
+
+Commands:
+
+```bash
+uv run pytest -q
+uv run python -m livebridge dry-run fixtures/live13/<project>.als \
+  --target-template fixtures/live12/<project>.als
+```
+
+Results:
+
+- All seven fixture pairs report `STRICT READY`.
+- Dry-run reports are written next to each source as
+  `<project>.livebridge-report.{json,md}`; no `.als` output is created.
+- Source hashes are unchanged.
+- Residuals in `05-plugins`:
+  - `SamplesToAutoWarp` ×2: real parameter change (preserved);
+  - `Manual` ×2: float deltas `1.22e-5` and `1.83e-5`, classified rounding
+    below `1e-4` with unverified musical impact;
+  - `Blob` ×1: decoded JSON equal, harmless serialization.
+- Residual in `06-automation`:
+  - `Buffer` ×1: decoded AU preset payload differs, classified plugin state
+    change and preserved.
+- Template independence: `LB024` copies no `TakeId` unless the whole track and
+  clip layout corresponds; `LB016` requires matching device/plugin identity.
+- Strict mode now blocks on every analyzer error.
 
 ## Pending — manual verification of `03`..`07`
 

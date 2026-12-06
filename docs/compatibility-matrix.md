@@ -38,7 +38,7 @@ be removed only with explicit opt-in.
 | Empty per-clip ARA nodes | `AraPluginId=""`, `AraPluginName=""`, empty `AraArchive` | Absent | `LB017` | SAFE (empty) / LOSSY (non-empty) | Removed when empty |
 | Per-clip `AraCloneSrcPersistentId` | `-2147483648` sentinel | Absent | `LB019` | SAFE (sentinel) / LOSSY (other) | Removed when sentinel |
 | `SampleRef/DefaultChannelCount` | Present (`2`) | Absent | `LB018` | WARNING | Removed; sample identity untouched |
-| `TakeId` on project clip | `0` or `-1`, not deterministic | Template value | `LB024` | WARNING | Restored from template; preserved without template |
+| `TakeId` on project clip | `0` or `-1`, not deterministic | Template value | `LB024` | WARNING | Restored only when the whole clip layout corresponds; preserved otherwise |
 | Rack macro layout | 32 wrapped macros, extra metadata | 16 flat macros | `LB020` | SAFE (default extras) / LOSSY (non-default) | Restructured |
 | `PowerMacroMappingCurve` | Present (default curve) | `PowerMacroMappingRange` | `LB021` | WARNING | Converted; non-default curve blocks strict |
 | `ChainSelector/Timeable` + `RelativePosition` | Nested/moved | Flat + `ChainSelectorRelativePosition` | `LB022` | WARNING | Restructured |
@@ -52,13 +52,13 @@ be removed only with explicit opt-in.
 
 | Feature | Live 13 source | Live 12 target | Rule | Risk | Status |
 | --- | --- | --- | --- | --- | --- |
-| `MidiControllerRange` / `MidiCCOnOffThresholds` | Absent | Present | `LB016` | WARNING | Restored from matching template |
+| `MidiControllerRange` / `MidiCCOnOffThresholds` | Absent | Present | `LB016` | WARNING | Restored from a template parameter with matching device/plugin identity |
 | Native devices (`03`..`07`) | Present | Present | `LB016`, `LB020`..`LB023` | WARNING | Device state hash preserved |
 | Device state (opaque) | Present | Present | — | WARNING | SHA-256 state comparison |
 | Track routing (audio/MIDI in/out, sends, group) | Present | Present | — | SAFE | Compared structurally |
-| Third-party plugin devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; residual payload differences |
-| Max for Live devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; `Blob` text differs |
-| Plugin float parameters | Present | Present | — | WARNING | Last-digit float differences remain in `05-plugins` |
+| Third-party plugin devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; `Buffer` classified as plugin state change |
+| Max for Live devices | Preserved | Preserved | — | UNVERIFIED | Opaque state untouched; `Blob` is semantically equal JSON |
+| Plugin float parameters | Present | Present | — | WARNING | Two `Manual` deltas below `1e-4`, classified as rounding; impact unverified |
 
 ## Project content
 
@@ -83,7 +83,7 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass: 77 passed (`uv run pytest -q`) |
+| Unit tests | Pass: 108 passed (`uv run pytest -q`) |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |
@@ -95,6 +95,7 @@ be removed only with explicit opt-in.
 | Structural match for `05-plugins` | Pass except 5 plugin payload/float residuals |
 | Structural match for `06-automation` | Pass except 1 AU preset payload residual |
 | Content match for `01`..`07` | Pass (zero semantic differences) |
+| Dry-run reports for `01`..`07` | Pass; report written next to source, no `.als` output |
 | Open `01-empty` in Live 12 | Passed manually (user report) |
 | Save/reload `01-empty` in Live 12 | Passed manually; re-save has zero non-volatile differences |
 | Open `02-midi` in Live 12 | Passed manually (user report) |

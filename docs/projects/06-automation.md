@@ -78,10 +78,11 @@ Comparison of converted file against the Live 12 target:
 | Non-volatile schema changes | 1 |
 | Volatile attribute changes | 92 |
 
-Remaining schema-level residual:
+Remaining schema-level residual and its classification:
 
-- `Buffer` ×1: the AU preset payload differs. The plugin state is opaque and
-  is preserved from the source instead of being rewritten.
+- `Buffer` ×1 → **plugin state change** (medium confidence). The decoded AU
+  preset plist differs in its opaque `data` payload (3 of 68 bytes). LiveBridge
+  preserves the Live 13 payload and does not interpret or rewrite it.
 
 ## Semantic verification
 

@@ -44,6 +44,16 @@ right .als -> build_records -> path-indexed elements
            -> volatile vs. potential schema changes
 ```
 
+A dry run is read-only:
+
+```text
+source .als -> analyze_document -> optional in-memory convert_document
+            -> validation + content verification
+            -> residual classification
+            -> JSON/Markdown report next to the source
+            -> never writes an .als file
+```
+
 ## Modules
 
 | Module | Responsibility |
@@ -55,6 +65,8 @@ right .als -> build_records -> path-indexed elements
 | `content.py` | Semantic preservation check for tempo, clips, notes, automation, arrangement, samples, warp state, device state and routing. |
 | `volatility.py` | Audits which attribute changes a pure Live 12 open/save rewrites. |
 | `analyzer.py` | Conversion risk analysis and rule assessments. |
+| `diagnostics.py` | Read-only dry-run incompatibility report next to the source. |
+| `residuals.py` | Classifies non-volatile residuals as serialization, rounding, real parameter or plugin state change. |
 | `converter.py` | Orchestration, safety policy, target profile resolution. |
 | `validator.py` | Post-conversion invariants and reference checks. |
 | `reporting.py` | JSON/Markdown conversion reports. |
