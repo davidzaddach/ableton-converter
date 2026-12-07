@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
+.build/
 *.egg-info/
 
 # Private Ableton fixtures and audio (must not be committed by default)

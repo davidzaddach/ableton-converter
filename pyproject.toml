@@ -24,4 +24,5 @@ testpaths = ["tests"]
 addopts = "-q"
 markers = [
     "mcp_integration: requires Ableton Live 12 and the LiveMCP remote script",
+    "macos_app: builds and checks the local macOS alpha app bundle",
 ]
