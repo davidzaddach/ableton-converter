@@ -299,3 +299,45 @@ values are not exposed because `get_track_info` rejects group tracks.
 Not covered by the MCP run: audible playback, warp markers, arrangement
 automation, arrangement MIDI notes, plugin preset fidelity, save/reopen and a
 WAV null test. These remain manual checks in `docs/manual-test-matrix.md`.
+
+## 2026-12-07 — macOS alpha app
+
+Added a local Swift/AppKit + SwiftUI shell (`apps/LiveBridgeMac/`) around the
+unchanged Python engine. It supports drag & drop for arbitrary `.als` files and
+folders (no matching Live 12 reference), strict-mode dry runs, batch
+conversions, JSON/Markdown reports, an "Open in Live 12" action and an
+always-visible alpha limitations section. The app never writes project files
+itself and rejects any report whose output path equals the source.
+
+Build and run:
+
+```bash
+scripts/build_app.sh
+open dist/LiveBridge.app
+```
+
+Verification:
+
+- `swift build` succeeds without warnings for the app target.
+- `LiveBridgeMac --self-test` run from `/` discovers
+  `<repo>/.venv/bin/livebridge`, reports `livebridge 0.1.0` and finds
+  `/Applications/Ableton Live 12 Suite.app`.
+- `--engine-smoke` on a temporary `03-audio` copy runs the same
+  `EngineWorker` as the UI (dry run + strict convert) and leaves the source
+  hash unchanged.
+- The window was launched and visually checked; the engine log shows the
+  discovered engine and version.
+
+Commands and results:
+
+```bash
+uv run pytest -o addopts="" -q
+# 115 passed, 11 skipped (8 LiveMCP + 3 macOS app tests are opt-in)
+
+LIVEBRIDGE_APP_TESTS=1 uv run pytest -o addopts="" \
+  tests/test_macos_app.py tests/test_app_contract.py -q
+# 6 passed (3 bundle tests, 3 engine-contract tests)
+```
+
+Not verified: any real production project, ARA compatibility, plugin preset
+fidelity, save/reopen, audio export, notarization or a bundled engine.

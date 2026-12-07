@@ -64,6 +64,22 @@ Notes:
 See `docs/mcp-integration.md` for the capability probe, architecture and report
 format.
 
+## macOS alpha app
+
+`scripts/build_app.sh` builds `dist/LiveBridge.app`, a local alpha shell around
+the same Python engine. It adds drag & drop, batch dry runs, reports and an
+"Open in Live 12" action, but it does **not** automate any of the manual checks
+in this document. The app is ad-hoc signed, not notarized and marked ALPHA.
+See `docs/macos-alpha.md`.
+
+The app contract is covered by automated tests:
+
+- `tests/test_app_contract.py` uses real fixtures to verify dry-run JSON,
+  unique output names and untouched source files without a Live 12 template.
+- `tests/test_macos_app.py` (opt-in, `LIVEBRIDGE_APP_TESTS=1`) builds the
+  bundle, runs the headless engine self-test and performs a dry run plus strict
+  conversion through the same worker the UI uses, on a disposable copy.
+
 
 ## Manual matrix
 

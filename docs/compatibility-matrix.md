@@ -86,9 +86,13 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass: 112 passed, 8 skipped (`uv run pytest -q`; MCP tests are opt-in) |
+| Unit tests | Pass: 115 passed, 11 skipped (`uv run pytest -q`; app and MCP tests are opt-in) |
 | LiveMCP A/B integration `01`..`07` | Pass: 8 passed with `LIVEBRIDGE_MCP_TESTS=1`; zero structural and parameter differences |
 | MCP capability probe | Pass against Live 12.4.16; save, warp getter and WAV export are not supported by the installed remote script |
+| App engine contract | Pass: 3 tests (`tests/test_app_contract.py`); dry-run JSON, unique `<name>_Live12.als` names, sources unchanged, no Live 12 template required |
+| macOS alpha app bundle | Pass with `LIVEBRIDGE_APP_TESTS=1`: bundle layout, `--self-test`, and `--engine-smoke` (dry run + strict conversion through the UI worker) |
+| Alpha app on a real production project | **Not yet tested**; workflow prepared in `docs/real-world-testing.md` |
+| Distributable/notarized app | **No**; local ad-hoc alpha only |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |

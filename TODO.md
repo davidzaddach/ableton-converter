@@ -80,6 +80,33 @@
       path provides Save As.
 - [ ] Add WAV export comparison once LiveMCP exposes rendering.
 
+## Milestone 6 — real-world testing and macOS alpha
+
+Continues the evidence base from Milestone 5. The alpha app is a local shell
+around the unchanged Python engine.
+
+- [x] Build a locally runnable `LiveBridge.app` from Swift sources and the
+      existing `.venv` engine (`scripts/build_app.sh`).
+- [x] Drag & drop arbitrary `.als` files and project folders, with folder
+      recursion and `Backup/` exclusion; no matching Live 12 reference needed.
+- [x] Keep strict mode as the default; expose best-effort and confirmed lossy.
+- [x] Integrate dry run, per-project/batch conversion and JSON+Markdown
+      compatibility reports.
+- [x] Open converted projects directly in Ableton Live 12.
+- [x] Show ARA, plugin-state, warp/automation, save/reopen and template
+      limitations in the app and in `docs/macos-alpha.md`.
+- [x] Guarantee that originals are never overwritten (engine plus an app-side
+      output==source check).
+- [x] Add app-contract tests for reports, unique output names and untouched
+      sources; add an opt-in bundle/self-test/engine-smoke test.
+- [x] Document the production-project workflow in
+      `docs/real-world-testing.md`.
+- [ ] Convert the first real production project and record dry-run,
+      conversion and manual verification evidence.
+- [ ] Run the alpha on a machine without the repository checkout (bundled
+      engine) once a reproducible packaging path exists.
+- [ ] Notarize/codesign a distributable build (out of scope for the alpha).
+
 ## Next steps after manual verification
 
 - [ ] Test a project with audio clips, sample references and warp markers.
@@ -90,7 +117,7 @@
 - [ ] Decide whether a reusable parameter-range catalog is safe and useful,
       instead of requiring a matching target template.
 - [ ] Add a second real fixture pair with a different track/device layout.
-- [ ] Consider a GUI only after the engine and CLI are stable.
+- [x] Add a local macOS alpha app around the stable engine/CLI (Milestone 6).
 
 ## Known limitations
 
@@ -108,3 +135,8 @@
 - The MIDI re-save rewrites `Pattern` and `PatternLength`; the functional
   impact is unknown.
 - `best-effort` and `lossy` modes are implemented but unverified in Live.
+- The macOS alpha is ad-hoc signed, not notarized and only tested on this
+  machine with the repository checkout present. A bundled engine, crash
+  reporting, sandboxing and an update path do not exist yet.
+- No real production project has been converted with the alpha; ARA archives,
+  third-party plugin presets and save/reopen still need manual evidence.

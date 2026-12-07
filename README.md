@@ -5,15 +5,17 @@ Beta projects (`.als`) into files targeting Ableton Live 12. It preserves
 unknown XML elements, ordering, identifiers and references by default, and it
 refuses to make silent data-loss decisions.
 
-> **Status: partially verified.** The converted `01-empty` and `02-midi`
-> projects were opened, saved and reopened manually in Ableton Live 12. All
-> seven fixture pairs (`01`..`07`) convert and pass semantic verification.
-> Audio, native devices, external plugins, automation and arrangement are
-> covered by automated XML checks and by an optional LiveMCP A/B comparison in
-> Ableton Live 12; audible playback, warp markers, automation, plugin presets
-> and save/reopen are still manual checks. LiveBridge cannot prove Ableton
-> compatibility. Only a manual open/save/compare cycle in the target Live
-> version can do that.
+> **Status: partially verified — macOS alpha.** The converted `01-empty` and
+> `02-midi` projects were opened, saved and reopened manually in Ableton Live
+> 12. All seven fixture pairs (`01`..`07`) convert and pass semantic
+> verification. Audio, native devices, external plugins, automation and
+> arrangement are covered by automated XML checks and by an optional LiveMCP
+> A/B comparison in Ableton Live 12; audible playback, warp markers,
+> automation, plugin presets and save/reopen are still manual checks. A local
+> alpha app (`scripts/build_app.sh`) adds drag & drop, batch dry runs and
+> reports, but no real production project has been verified yet. LiveBridge
+> cannot prove Ableton compatibility. Only a manual open/save/compare cycle in
+> the target Live version can do that.
 
 ## Safety guarantees
 
@@ -202,6 +204,23 @@ save/reopen cycle are still manual. The complete checklist is in
 [docs/manual-test-matrix.md](docs/manual-test-matrix.md). Until those checks
 are recorded, no compatibility claim is made for those projects.
 
+## macOS alpha app
+
+A local alpha app wraps the same Python engine for real-world use:
+
+```bash
+scripts/build_app.sh
+open dist/LiveBridge.app
+```
+
+It accepts dropped `.als` files and folders (no matching Live 12 reference
+required), runs strict-mode dry runs and batch conversions, writes
+compatibility reports to `~/Library/Application Support/LiveBridge/Alpha/`,
+and opens converted projects directly in Live 12. Originals are never
+overwritten. The app is not signed, not notarized and explicitly marked
+**Alpha**. See [docs/macos-alpha.md](docs/macos-alpha.md) and the production
+workflow in [docs/real-world-testing.md](docs/real-world-testing.md).
+
 ## Tests
 
 ```bash
@@ -210,6 +229,14 @@ uv run pytest -q
 
 Tests that need the real fixtures skip automatically when `fixtures/` is not
 present, because private fixtures are excluded from Git.
+
+The app contract (CLI JSON reports, unique output names, untouched sources) is
+covered by `tests/test_app_contract.py`. Building and smoke-testing the bundle
+is opt-in:
+
+```bash
+LIVEBRIDGE_APP_TESTS=1 uv run pytest -o addopts="" tests/test_macos_app.py -q
+```
 
 An optional second validation layer opens every reference and converted
 project in Ableton Live 12 through the installed LiveMCP remote script:
@@ -242,8 +269,10 @@ src/livebridge/
   reporting.py         JSON/Markdown reports
   cli.py               argparse CLI
   rules/               evidence-backed conversion rules
-tests/                 unit and fixture integration tests
-docs/                  architecture, format analysis, compatibility matrix
+apps/LiveBridgeMac/    SwiftUI/AppKit alpha shell (no engine logic)
+scripts/build_app.sh   builds dist/LiveBridge.app around the .venv engine
+tests/                 unit, app-contract and optional integration tests
+docs/                  architecture, alpha app, real-world testing, matrix
 ```
 
 ## Fixture policy
