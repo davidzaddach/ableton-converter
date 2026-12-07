@@ -1,9 +1,8 @@
 # Compatibility report — `07-arrangement`
 
-Date: `2026-12-06` (manual clip check and snapshot fix); fixtures captured
-`2026-12-03`.
+Date: `2026-12-07` (MCP A/B check); fixtures captured `2026-12-03`.
 
-Status: `automated + partial manual`
+Status: `automated + MCP A/B; partial manual`
 
 This report records evidence for one real project pair. A structural or
 semantic match is not a compatibility proof. Manual Ableton verification is
@@ -166,3 +165,15 @@ Saved copy: NOT CHECKED
   Live 12 save/reopen cycle.
 - A fixture with several populated take lanes and edited comps, to validate
   `TakeId` handling beyond the single take lane in this project.
+
+## LiveMCP A/B check (2026-12-07)
+
+The converted file and the Live 12 reference were opened in Ableton Live
+12.4.16 through LiveMCP. Semantic snapshots match with zero structural and zero
+parameter differences: 5 session clips, 5 arrangement clips, 1 take-lane clip,
+16 session MIDI notes, 11 locators, 2 return tracks and all native devices.
+Nine of ten regular tracks are fully snapshotted; the group track is partial
+because `get_track_info` reads `track.arm`, which group tracks do not expose.
+Audible playback, warp markers, arrangement automation, group fan-out,
+save/reopen and audio export remain manual checks. See
+`docs/mcp-integration.md`.

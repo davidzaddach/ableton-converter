@@ -4,8 +4,11 @@ This matrix describes what LiveBridge currently *does* and how strongly it is
 evidenced. It does not assert Ableton compatibility. The empty and MIDI
 converted projects have been opened, saved and reopened in Live 12. The audio,
 device, plugin, automation and arrangement projects (`03`..`07`) are converted
-and verified automatically; their manual Live 12 check is still pending. The
-automation lanes of the MIDI project have not been checked visually.
+and verified automatically; they also pass an optional LiveMCP A/B comparison
+in Live 12. Their audible playback, warp markers, arrangement automation,
+plugin presets and save/reopen cycle are still manual. The automation lanes of
+the MIDI project have not been checked visually. See
+`docs/mcp-integration.md` for the optional Ableton A/B layer.
 
 Legend: **SAFE** = structural change backed by fixture evidence; **WARNING** =
 behaviour depends on undocumented fields or a template; **LOSSY** = data can
@@ -83,7 +86,9 @@ be removed only with explicit opt-in.
 
 | Check | Status |
 | --- | --- |
-| Unit tests | Pass: 112 passed (`uv run pytest -q`) |
+| Unit tests | Pass: 112 passed, 8 skipped (`uv run pytest -q`; MCP tests are opt-in) |
+| LiveMCP A/B integration `01`..`07` | Pass: 8 passed with `LIVEBRIDGE_MCP_TESTS=1`; zero structural and parameter differences |
+| MCP capability probe | Pass against Live 12.4.16; save, warp getter and WAV export are not supported by the installed remote script |
 | Secure reader tests | Pass |
 | Writer safety tests | Pass |
 | Comparator tests | Pass |
@@ -103,4 +108,4 @@ be removed only with explicit opt-in.
 | Automation lanes `02-midi` | **Not yet checked visually** |
 | Save/reload `02-midi` in Live 12 | Passed manually; re-save has 4 unclassified attribute changes |
 | Open `07-arrangement` and compare clips in Live 12 | Passed manually; LiveMCP reports the same session, arrangement and take-lane clips as the reference |
-| `03-audio`..`06-automation` in Live 12 | **Automated only; manual open/save pending** |
+| `03-audio`..`06-automation` in Live 12 | **Opened automatically through MCP; manual playback/warp/device/save checks pending** |

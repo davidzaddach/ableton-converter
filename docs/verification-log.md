@@ -244,3 +244,58 @@ uv run pytest -o addopts="" -q
 Correction: the snapshot now reports 7 audio clips, 4 MIDI clips/32 notes,
 21 warp markers and 6 arrangement/take-lane clips for `07-arrangement`. The
 per-project reports and the compatibility matrix were updated accordingly.
+
+## 2026-12-07 — automated Ableton A/B validation through LiveMCP
+
+The installed LiveMCP remote script was probed at runtime against Ableton Live
+12.4.16. Results are in `reports/livemcp/capabilities.{json,md}` (git-ignored):
+
+- Supported: version, tracks, session clips, arrangement clips, take lanes,
+  MIDI notes, clip properties/fades, devices and parameters, routing, scenes,
+  locators, returns/sends, playback transport and dialog handling.
+- Partial: group tracks (`get_group_info` works, `get_track_info` fails on
+  `track.arm`); automation is readable only for session clip envelopes.
+- Not supported: opening and saving projects, reading warp markers, reading
+  arrangement automation, exporting WAV.
+
+Architecture:
+
+- `tests/integration/` is opt-in. The normal suite skips it
+  (`LIVEBRIDGE_MCP_TESTS` not set).
+- The conversion engine has no MCP import or runtime dependency.
+- Every A/B run converts into a temporary directory, opens copies of the Live
+  12 reference and the converted file, builds semantic snapshots, compares
+  them with a `1e-4` float tolerance and quits Live.
+- Save prompts on quit are answered only with "Don't Save" (button index 0,
+  verified on a disposable copy). No fixture is ever written.
+
+Commands:
+
+```bash
+uv run pytest -q
+LIVEBRIDGE_MCP_TESTS=1 uv run pytest -o addopts="" tests/integration -q
+```
+
+Result of the normal suite: `112 passed, 8 skipped`.
+
+Result of the MCP suite: `8 passed` (capability probe plus projects `01`..`07`).
+
+Per-project results (`0` structural and `0` parameter differences for all
+seven projects):
+
+| Project | Structural | Parameter | Fully snapshotted tracks |
+| --- | ---: | ---: | ---: |
+| `01-empty` | 0 | 0 | 1 / 1 |
+| `02-midi` | 0 | 0 | 1 / 1 |
+| `03-audio` | 0 | 0 | 6 / 6 |
+| `04-devices` | 0 | 0 | 5 / 5 |
+| `05-plugins` | 0 | 0 | 4 / 4 |
+| `06-automation` | 0 | 0 | 4 / 4 |
+| `07-arrangement` | 0 | 0 | 9 / 10 |
+
+The partial track in `07-arrangement` is the group track; devices and mixer
+values are not exposed because `get_track_info` rejects group tracks.
+
+Not covered by the MCP run: audible playback, warp markers, arrangement
+automation, arrangement MIDI notes, plugin preset fidelity, save/reopen and a
+WAV null test. These remain manual checks in `docs/manual-test-matrix.md`.

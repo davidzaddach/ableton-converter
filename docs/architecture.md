@@ -167,9 +167,13 @@ and fixture evidence differ.
 
 ## Limitations
 
-- No converted project has been opened in Live 12 yet.
+- `01-empty` and `02-midi` were opened and re-saved manually; `03`..`07` were
+  opened automatically through LiveMCP, but their audible playback, warp
+  markers, automation, plugin presets and save/reopen cycle remain manual.
 - Parameter metadata restoration requires a matching Live 12 template.
 - Plugin/Max for Live internals are opaque and preserved, not transformed.
-- Audio and sample references are preserved; no audio fixture exists yet.
+- Audio and sample references are preserved.
 - The comparator is heuristic: absence of a reported difference is not proof
   of compatibility.
+- The LiveMCP integration tests live outside the engine and are opt-in; the
+  conversion runtime has no MCP dependency.

@@ -9,9 +9,11 @@ refuses to make silent data-loss decisions.
 > projects were opened, saved and reopened manually in Ableton Live 12. All
 > seven fixture pairs (`01`..`07`) convert and pass semantic verification.
 > Audio, native devices, external plugins, automation and arrangement are
-> covered by automated tests only; manual Live 12 checks are still pending.
-> LiveBridge cannot prove Ableton compatibility. Only a manual open/save/
-> compare cycle in the target Live version can do that.
+> covered by automated XML checks and by an optional LiveMCP A/B comparison in
+> Ableton Live 12; audible playback, warp markers, automation, plugin presets
+> and save/reopen are still manual checks. LiveBridge cannot prove Ableton
+> compatibility. Only a manual open/save/compare cycle in the target Live
+> version can do that.
 
 ## Safety guarantees
 
@@ -194,7 +196,9 @@ without errors; a re-save comparison shows zero non-volatile differences. For
 and reopening succeeded. Its automation lanes have not been checked visually.
 
 The audio, device, plugin, automation and arrangement projects (`03`..`07`)
-are automated-only. The complete checklist is in
+passed the XML checks and the optional LiveMCP A/B comparison. Audible
+playback, warp markers, arrangement automation, plugin preset fidelity and a
+save/reopen cycle are still manual. The complete checklist is in
 [docs/manual-test-matrix.md](docs/manual-test-matrix.md). Until those checks
 are recorded, no compatibility claim is made for those projects.
 
@@ -206,6 +210,19 @@ uv run pytest -q
 
 Tests that need the real fixtures skip automatically when `fixtures/` is not
 present, because private fixtures are excluded from Git.
+
+An optional second validation layer opens every reference and converted
+project in Ableton Live 12 through the installed LiveMCP remote script:
+
+```bash
+LIVEBRIDGE_MCP_TESTS=1 uv run pytest -o addopts="" tests/integration -q
+```
+
+The conversion engine has no MCP dependency. The integration tests use
+temporary project copies and write their reports to the git-ignored
+`reports/livemcp/` directory. See
+[docs/mcp-integration.md](docs/mcp-integration.md) for capabilities and
+limitations.
 
 ## Repository layout
 

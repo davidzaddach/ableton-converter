@@ -1,8 +1,8 @@
 # Compatibility report — `04-devices`
 
-Date: `2026-12-05`
+Date: `2026-12-07`
 
-Status: `automated only`
+Status: `automated + MCP A/B; manual pending`
 
 This report records evidence for one real project pair. A structural or
 semantic match is not a compatibility proof. Manual Ableton verification is
@@ -144,3 +144,13 @@ Saved copy: NOT CHECKED
 - Manual Live 12 verification.
 - A fixture with non-default macros 16..31 or non-default `NoteDispatchSettings`
   to verify the strict-mode block paths.
+
+## LiveMCP A/B check (2026-12-07)
+
+The converted file and the Live 12 reference were opened in Ableton Live
+12.4.16 through LiveMCP. Semantic snapshots of tracks, session/arrangement
+clips, take lanes, MIDI notes, devices/parameters, routing, groups, returns,
+tempo, scenes and locators match with zero structural and zero parameter
+differences. Audible playback, warp markers, automation envelopes, plugin
+presets, save/reopen and audio export remain manual checks. See
+`docs/mcp-integration.md`.

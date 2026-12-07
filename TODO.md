@@ -63,6 +63,23 @@
 - [ ] Manually verify `03`..`07` in Live 12 and record the result.
 - [ ] Visually check the `02-midi` automation lanes.
 
+## Milestone 5 — Ableton integration tests through LiveMCP
+
+- [x] Probe the installed LiveMCP handlers instead of assuming capabilities.
+- [x] Add an opt-in test package that starts/quits Live 12 and opens temporary
+      copies only.
+- [x] Snapshot tracks, session/arrangement clips, take lanes, MIDI notes,
+      clip properties, devices/parameters, routing, groups, returns, sends,
+      tempo, scenes and locators.
+- [x] Compare reference and converted snapshots with a float tolerance and
+      separate structural failures from parameter warnings.
+- [x] Write per-project and summary reports under `reports/livemcp/`.
+- [x] Extend the manual test matrix with XML, semantic, Ableton-load, MCP,
+      playback, save/reopen and manual-required columns.
+- [ ] Add a save/reopen automation once LiveMCP or a permitted UI automation
+      path provides Save As.
+- [ ] Add WAV export comparison once LiveMCP exposes rendering.
+
 ## Next steps after manual verification
 
 - [ ] Test a project with audio clips, sample references and warp markers.
@@ -85,7 +102,9 @@
 - The empty and MIDI projects have been manually opened and re-saved in
   Live 12; the MIDI automation lanes were not checked visually.
 - The audio, device, plugin, automation and arrangement projects (`03`..`07`)
-  are automated-only; manual Live 12 verification is pending.
+  pass XML validation and the LiveMCP A/B comparison, but audible playback,
+  warp markers, arrangement automation, plugin preset fidelity and save/reopen
+  are still manual checks.
 - The MIDI re-save rewrites `Pattern` and `PatternLength`; the functional
   impact is unknown.
 - `best-effort` and `lossy` modes are implemented but unverified in Live.

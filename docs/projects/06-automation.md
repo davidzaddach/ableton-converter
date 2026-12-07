@@ -1,8 +1,8 @@
 # Compatibility report — `06-automation`
 
-Date: `2026-12-05`
+Date: `2026-12-07`
 
-Status: `automated only`
+Status: `automated + MCP A/B; manual pending`
 
 This report records evidence for one real project pair. A structural or
 semantic match is not a compatibility proof. Manual Ableton verification is
@@ -140,3 +140,14 @@ Saved copy: NOT CHECKED
 
 - Manual Live 12 verification including a visual automation-lane check.
 - A fixture for automation of Live 13-only parameters with no Live 12 mapping.
+
+## LiveMCP A/B check (2026-12-07)
+
+The converted file and the Live 12 reference were opened in Ableton Live
+12.4.16 through LiveMCP. Semantic snapshots of tracks, session/arrangement
+clips, take lanes, MIDI notes, devices/parameters, routing, groups, returns,
+tempo, scenes and locators match with zero structural and zero parameter
+differences. The AU preset `Buffer` residual from the XML comparison is not
+exposed by LiveMCP and remains manual. Audible playback, warp markers,
+automation envelopes, plugin presets, save/reopen and audio export remain
+manual checks. See `docs/mcp-integration.md`.
