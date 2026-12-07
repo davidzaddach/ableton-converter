@@ -22,3 +22,6 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "mcp_integration: requires Ableton Live 12 and the LiveMCP remote script",
+]
