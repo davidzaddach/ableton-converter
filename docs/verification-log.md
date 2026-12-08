@@ -327,6 +327,10 @@ Verification:
   hash unchanged.
 - The window was launched and visually checked; the engine log shows the
   discovered engine and version.
+- A file opened through LaunchServices (`open -a LiveBridge.app <project>`)
+  is buffered until the model exists and appears in the queue; this was
+  verified visually after fixing the launch ordering.
+- The complete LiveMCP suite was re-run after the app work: `8 passed`.
 
 Commands and results:
 

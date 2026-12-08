@@ -21,10 +21,15 @@ struct LiveBridgeMain {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private var model: AppModel?
+    private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel()
         self.model = model
+        if !pendingURLs.isEmpty {
+            model.add(urls: pendingURLs)
+            pendingURLs.removeAll()
+        }
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1060, height: 720),
@@ -63,7 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        model?.add(urls: urls)
+        if let model {
+            model.add(urls: urls)
+        } else {
+            // LaunchServices can deliver open events before the model exists.
+            pendingURLs.append(contentsOf: urls)
+        }
     }
 
     private func buildMenu(model: AppModel) {
